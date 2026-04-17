@@ -1,0 +1,138 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { use, useEffect, useState } from "react";
+import { api, type EmailDetail } from "@/lib/api";
+import { cn } from "@/lib/cn";
+
+const CATEGORY_TINT: Record<string, string> = {
+  "Job Alerts": "tint-job-alerts",
+  "Job Applications": "tint-job-applications",
+  Subscriptions: "tint-subscriptions",
+  "E-Invoices": "tint-e-invoices",
+  "Travel Bookings": "tint-travel-bookings",
+  Others: "tint-others",
+};
+
+export default function EmailDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  const emailId = Number(id);
+  const [email, setEmail] = useState<EmailDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [replying, setReplying] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    api.getEmail(emailId).then(setEmail).catch((e) => setError(e.message));
+  }, [emailId]);
+
+  async function replyWithAi() {
+    setReplying(true);
+    try {
+      const draft = await api.createDraft({
+        tone: "friendly",
+        prompt: "Draft a thoughtful reply.",
+        reply_to_email_id: emailId,
+      });
+      router.push(`/dashboard/drafts?draft=${draft.id}`);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not start reply");
+      setReplying(false);
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <Link
+          href="/dashboard/emails"
+          className="text-sm text-fg-muted hover:text-fg"
+        >
+          ← Back to emails
+        </Link>
+        <p className="mt-4 rounded-lg border border-danger bg-[rgba(255,69,58,0.08)] p-4 text-sm text-danger">
+          {error}
+        </p>
+      </div>
+    );
+  }
+
+  if (!email) {
+    return <p className="text-sm text-fg-muted">Loading…</p>;
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <Link
+        href="/dashboard/emails"
+        className="text-sm text-fg-muted hover:text-fg"
+      >
+        ← Back to emails
+      </Link>
+
+      <header>
+        <h1 className="text-2xl font-semibold text-fg">
+          {email.subject ?? email.gmail_id}
+        </h1>
+        <p className="mt-1 text-sm text-fg-muted">
+          from {email.sender ?? "—"} · {email.date_received ?? "—"}
+        </p>
+        {email.category && (
+          <span
+            className={cn(
+              "mt-3 inline-block rounded-full px-2 py-0.5 text-xs font-medium",
+              CATEGORY_TINT[email.category] ?? "tint-others",
+            )}
+          >
+            {email.category}
+          </span>
+        )}
+      </header>
+
+      {email.summary && (
+        <section>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+            Summary
+          </h2>
+          <p className="rounded-lg border border-border bg-surface p-4 text-sm text-fg">
+            {email.summary}
+          </p>
+        </section>
+      )}
+
+      {email.body_excerpt && (
+        <section>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+            Body
+          </h2>
+          <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 text-sm text-fg">
+            {email.body_excerpt}
+          </pre>
+        </section>
+      )}
+
+      <div className="flex flex-wrap gap-3">
+        <button
+          onClick={replyWithAi}
+          disabled={replying}
+          className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover disabled:opacity-40"
+        >
+          {replying ? "Preparing…" : "Reply with AI"}
+        </button>
+        <a
+          href={`https://mail.google.com/mail/u/0/#inbox/${email.gmail_id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="rounded-full border border-border px-5 py-2.5 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
+        >
+          Open in Gmail
+        </a>
+      </div>
+    </div>
+  );
+}
