@@ -1,0 +1,28 @@
+credentials.json
+token.json
+.env
+api/.env
+logs/*
+__pycache__/
+*/__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+
+# api/
+api/.venv/
+api/alembic/versions/__pycache__/
+mail_handler.db
+mail_handler.db-journal
+
+# web/
+web/node_modules
+web/.next
+web/.next/**
+web/out
+web/.turbo
+web/.vercel
+web/next-env.d.ts
+
+# misc
+.claude/PRPs/plans/completed/

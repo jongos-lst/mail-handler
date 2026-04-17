@@ -1,0 +1,89 @@
+import base64
+from unittest.mock import MagicMock, patch
+from src.gmail_client import GmailClient
+
+
+def _make_client() -> GmailClient:
+    """Create a GmailClient with a mocked Google API service."""
+    with patch("src.gmail_client.build") as mock_build:
+        mock_build.return_value = MagicMock()
+        return GmailClient(credentials=MagicMock())
+
+
+class TestExtractBody:
+    def test_plain_text_body(self):
+        client = _make_client()
+        encoded = base64.urlsafe_b64encode(b"Hello World").decode()
+        payload = {"body": {"data": encoded}}
+        assert client._extract_body(payload) == "Hello World"
+
+    def test_multipart_plain_text(self):
+        client = _make_client()
+        encoded = base64.urlsafe_b64encode(b"Body content").decode()
+        payload = {
+            "parts": [
+                {"mimeType": "text/plain", "body": {"data": encoded}},
+                {"mimeType": "text/html", "body": {"data": "ignored"}},
+            ]
+        }
+        assert client._extract_body(payload) == "Body content"
+
+    def test_multipart_alternative_nested(self):
+        client = _make_client()
+        encoded = base64.urlsafe_b64encode(b"Nested body").decode()
+        payload = {
+            "parts": [
+                {
+                    "mimeType": "multipart/alternative",
+                    "parts": [
+                        {"mimeType": "text/plain", "body": {"data": encoded}},
+                    ],
+                }
+            ]
+        }
+        assert client._extract_body(payload) == "Nested body"
+
+    def test_empty_payload(self):
+        client = _make_client()
+        assert client._extract_body({}) == ""
+
+    def test_no_text_plain(self):
+        client = _make_client()
+        payload = {
+            "parts": [
+                {"mimeType": "text/html", "body": {"data": "html only"}},
+            ]
+        }
+        assert client._extract_body(payload) == ""
+
+
+class TestDateRangeQuery:
+    def test_query_construction_with_to_date(self):
+        client = _make_client()
+        # Mock fetch_emails to capture the query string
+        client.fetch_emails = MagicMock(return_value=[])
+        client.fetch_emails_in_date_range(from_date="2024-01-15", to_date="2024-01-15")
+
+        call_args = client.fetch_emails.call_args[0][0]
+        assert "after:2024/01/15" in call_args
+        # to_date is exclusive in Gmail, so 2024-01-15 → before:2024/01/16
+        assert "before:2024/01/16" in call_args
+
+    def test_query_construction_without_to_date(self):
+        client = _make_client()
+        client.fetch_emails = MagicMock(return_value=[])
+        client.fetch_emails_in_date_range(from_date="2024-06-01")
+
+        call_args = client.fetch_emails.call_args[0][0]
+        assert "after:2024/06/01" in call_args
+        assert "before:" in call_args  # should be tomorrow's date
+
+    def test_date_format_conversion(self):
+        client = _make_client()
+        client.fetch_emails = MagicMock(return_value=[])
+        client.fetch_emails_in_date_range(from_date="2024-12-25", to_date="2024-12-31")
+
+        call_args = client.fetch_emails.call_args[0][0]
+        # Hyphens should be converted to slashes
+        assert "after:2024/12/25" in call_args
+        assert "before:2025/01/01" in call_args

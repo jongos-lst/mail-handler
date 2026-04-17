@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "source": "Derived from main.py:35-42 (CATEGORY_REGISTRY). Must stay in lockstep — changing names here without updating the Python registry will break classification routing.",
+  "categories": [
+    {
+      "name": "Job Alerts",
+      "slug": "job-alerts",
+      "tab": "Job Alerts",
+      "color": "#6366F1",
+      "tintLight": "rgba(99, 102, 241, 0.18)",
+      "tintDark": "rgba(99, 102, 241, 0.22)",
+      "description": "Specific open job positions from boards or recruiters.",
+      "fields": [
+        "sender",
+        "summary",
+        "company_name",
+        "job_title",
+        "location",
+        "salary_range",
+        "application_link",
+        "important_links"
+      ]
+    },
+    {
+      "name": "Job Applications",
+      "slug": "job-applications",
+      "tab": "Job Applications",
+      "color": "#10B981",
+      "tintLight": "rgba(16, 185, 129, 0.18)",
+      "tintDark": "rgba(16, 185, 129, 0.22)",
+      "description": "Status of applications you submitted — confirmations, rejections, interviews.",
+      "fields": [
+        "sender",
+        "summary",
+        "company_name",
+        "role",
+        "current_status",
+        "next_steps",
+        "date_applied",
+        "important_links"
+      ]
+    },
+    {
+      "name": "Subscriptions",
+      "slug": "subscriptions",
+      "tab": "Subscriptions",
+      "color": "#F59E0B",
+      "tintLight": "rgba(245, 158, 11, 0.18)",
+      "tintDark": "rgba(245, 158, 11, 0.22)",
+      "description": "Recurring service billing, renewals, plan changes.",
+      "fields": [
+        "sender",
+        "summary",
+        "service_name",
+        "billing_amount",
+        "renewal_frequency",
+        "next_billing_date",
+        "important_links"
+      ]
+    },
+    {
+      "name": "E-Invoices",
+      "slug": "e-invoices",
+      "tab": "E-Invoices",
+      "color": "#EF4444",
+      "tintLight": "rgba(239, 68, 68, 0.18)",
+      "tintDark": "rgba(239, 68, 68, 0.22)",
+      "description": "One-time receipts, invoices, order confirmations.",
+      "fields": [
+        "sender",
+        "summary",
+        "vendor_name",
+        "invoice_number",
+        "total_amount",
+        "date_of_purchase",
+        "tax_amount",
+        "important_links"
+      ]
+    },
+    {
+      "name": "Travel Bookings",
+      "slug": "travel-bookings",
+      "tab": "Travel Bookings",
+      "color": "#06B6D4",
+      "tintLight": "rgba(6, 182, 212, 0.18)",
+      "tintDark": "rgba(6, 182, 212, 0.22)",
+      "description": "Confirmed flight, hotel, rental car, and tour bookings.",
+      "fields": [
+        "sender",
+        "summary",
+        "booking_type",
+        "provider",
+        "confirmation_number",
+        "start_date",
+        "end_date",
+        "total_cost",
+        "important_links"
+      ]
+    },
+    {
+      "name": "Others",
+      "slug": "others",
+      "tab": "Others",
+      "color": "#71717A",
+      "tintLight": "rgba(113, 113, 122, 0.18)",
+      "tintDark": "rgba(113, 113, 122, 0.22)",
+      "description": "Everything that doesn't fit another category.",
+      "fields": [
+        "sender",
+        "subject",
+        "summary",
+        "body",
+        "important_links"
+      ]
+    }
+  ]
+}

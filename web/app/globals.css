@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+ * Source of truth: design/tokens.md and web/shared/design-tokens.json.
+ * Keep this file in sync with those. Values are mapped into Tailwind utilities
+ * via the `@theme inline` block below so classes like `bg-bg`, `text-fg-muted`,
+ * `rounded-lg`, `shadow-md` are available.
+ * ---------------------------------------------------------------------------*/
+
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --surface-3: #fbfbfd;
+  --border: #d2d2d7;
+  --border-strong: #86868b;
+
+  --fg: #1d1d1f;
+  --fg-muted: #6e6e73;
+  --fg-subtle: #86868b;
+
+  --primary: #0071e3;
+  --primary-hover: #0077ed;
+  --primary-active: #0066cc;
+  --primary-fg: #ffffff;
+  --ring: rgba(0, 113, 227, 0.4);
+
+  --success: #30d158;
+  --warning: #ff9f0a;
+  --danger: #ff453a;
+  --info: #0071e3;
+
+  --cat-job-alerts: #5e5ce6;
+  --cat-job-applications: #30d158;
+  --cat-subscriptions: #ff9f0a;
+  --cat-e-invoices: #ff453a;
+  --cat-travel-bookings: #64d2ff;
+  --cat-others: #8e8e93;
+
+  --cat-job-alerts-tint: rgba(94, 92, 230, 0.12);
+  --cat-job-applications-tint: rgba(48, 209, 88, 0.12);
+  --cat-subscriptions-tint: rgba(255, 159, 10, 0.12);
+  --cat-e-invoices-tint: rgba(255, 69, 58, 0.12);
+  --cat-travel-bookings-tint: rgba(100, 210, 255, 0.12);
+  --cat-others-tint: rgba(142, 142, 147, 0.12);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 28px;
+
+  --shadow-sm: 0 1px 2px rgba(29, 29, 31, 0.04);
+  --shadow-md: 0 4px 16px rgba(29, 29, 31, 0.06);
+  --shadow-lg: 0 16px 48px rgba(29, 29, 31, 0.12);
+
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dur-fast: 120ms;
+  --dur-base: 160ms;
+  --dur-slow: 300ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --surface: #1d1d1f;
+    --surface-2: #2c2c2e;
+    --surface-3: #1a1a1c;
+    --border: #424245;
+    --border-strong: #6e6e73;
+
+    --fg: #f5f5f7;
+    --fg-muted: #a1a1a6;
+    --fg-subtle: #86868b;
+
+    --cat-job-alerts-tint: rgba(94, 92, 230, 0.22);
+    --cat-job-applications-tint: rgba(48, 209, 88, 0.22);
+    --cat-subscriptions-tint: rgba(255, 159, 10, 0.22);
+    --cat-e-invoices-tint: rgba(255, 69, 58, 0.22);
+    --cat-travel-bookings-tint: rgba(100, 210, 255, 0.22);
+    --cat-others-tint: rgba(142, 142, 147, 0.22);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-fg: var(--primary-fg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+
+  --color-job-alerts: var(--cat-job-alerts);
+  --color-job-applications: var(--cat-job-applications);
+  --color-subscriptions: var(--cat-subscriptions);
+  --color-e-invoices: var(--cat-e-invoices);
+  --color-travel-bookings: var(--cat-travel-bookings);
+  --color-others: var(--cat-others);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+
+  --default-transition-duration: var(--dur-fast);
+  --default-transition-timing-function: var(--ease);
+}
+
+/* Category pill tints (data-driven; not a plain Tailwind color). */
+.tint-job-alerts { background-color: var(--cat-job-alerts-tint); color: var(--cat-job-alerts); }
+.tint-job-applications { background-color: var(--cat-job-applications-tint); color: var(--cat-job-applications); }
+.tint-subscriptions { background-color: var(--cat-subscriptions-tint); color: var(--cat-subscriptions); }
+.tint-e-invoices { background-color: var(--cat-e-invoices-tint); color: var(--cat-e-invoices); }
+.tint-travel-bookings { background-color: var(--cat-travel-bookings-tint); color: var(--cat-travel-bookings); }
+.tint-others { background-color: var(--cat-others-tint); color: var(--cat-others); }
+
+*:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  font-family: var(--font-geist-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

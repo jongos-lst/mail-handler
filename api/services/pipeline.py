@@ -1,0 +1,243 @@
+"""Multi-tenant pipeline orchestrator.
+
+Wraps the same Gmail→LLM→Sheet flow that `main.py` runs from the CLI, but
+scoped to a single user's credentials + settings + DB run row. Emits progress
+events via `progress_cb` so the /runs/{id}/events SSE stream can broadcast
+live updates to the dashboard.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from datetime import datetime, timezone
+from typing import Any, Callable, Optional
+
+from google.oauth2.credentials import Credentials
+from sqlalchemy.orm import Session
+
+from api.db.models import ClassifiedEmail, Run, UserSettings
+from api.services.crypto import decrypt
+from src.ai_agent import ExtractionAgent
+from src.gmail_client import GmailClient
+from src.model import EInvoice, JobAlert, JobApplication, Others, Subscription, TravelBooking
+from src.sheet_client import SheetsClient
+
+logger = logging.getLogger(__name__)
+
+ProgressCb = Callable[[dict[str, Any]], None]
+
+
+CATEGORY_REGISTRY: dict[str, dict[str, Any]] = {
+    "Job Alerts": {"schema": JobAlert, "tab": "Job Alerts"},
+    "Job Applications": {"schema": JobApplication, "tab": "Job Applications"},
+    "Subscriptions": {"schema": Subscription, "tab": "Subscriptions"},
+    "E-Invoices": {"schema": EInvoice, "tab": "E-Invoices"},
+    "Travel Bookings": {"schema": TravelBooking, "tab": "Travel Bookings"},
+    "Others": {"schema": Others, "tab": "Others"},
+}
+
+
+def _to_row(model: Any, date_col: str) -> list[str]:
+    values = [str(v) if v is not None else "" for v in model.model_dump().values()]
+    return [date_col] + values
+
+
+def _noop(_event: dict[str, Any]) -> None:  # default progress_cb
+    return None
+
+
+def run_pipeline(
+    *,
+    db: Session,
+    user_id: int,
+    creds: Credentials,
+    mode: str = "unread",
+    date_from: str | None = None,
+    date_to: str | None = None,
+    progress_cb: ProgressCb = _noop,
+    run_id: int | None = None,
+) -> Run:
+    """Execute one pipeline run for `user_id`. Creates the Run row if needed.
+
+    Events emitted to `progress_cb`:
+        {type: "started", run_id, total?: int}
+        {type: "email", run_id, gmail_id, subject, category?, rows_written?, error?}
+        {type: "finished", run_id, total, written, error?}
+    """
+    settings_row = db.get(UserSettings, user_id)
+    if settings_row is None:
+        raise LookupError(f"UserSettings missing for user_id={user_id}")
+
+    llm_api_key: Optional[str] = (
+        decrypt(settings_row.llm_api_key_enc) if settings_row.llm_api_key_enc else None
+    )
+
+    if run_id is None:
+        run = Run(
+            user_id=user_id,
+            status="running",
+            mode=mode,
+            date_from=date_from,
+            date_to=date_to,
+            started_at=datetime.now(timezone.utc),
+        )
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+    else:
+        run = db.get(Run, run_id) or Run(id=run_id, user_id=user_id)
+        if run.id is None:
+            raise LookupError(f"Run {run_id} not found")
+        run.status = "running"
+        run.mode = mode
+        run.date_from = date_from
+        run.date_to = date_to
+        run.started_at = datetime.now(timezone.utc)
+        db.commit()
+
+    logger.info("Run %s started for user_id=%s mode=%s", run.id, user_id, mode)
+    progress_cb({"type": "started", "run_id": run.id})
+
+    try:
+        gmail = GmailClient(credentials=creds)
+        sheets: SheetsClient | None = (
+            SheetsClient(credentials=creds, spreadsheet_id=settings_row.sheet_id)
+            if settings_row.sheet_id
+            else None
+        )
+        agent = ExtractionAgent(
+            provider=settings_row.llm_provider,
+            api_key=llm_api_key,
+            base_url=None,
+            model=settings_row.llm_model,
+        )
+
+        if mode == "date-range":
+            if not date_from:
+                raise ValueError("date-range mode requires date_from")
+            emails = gmail.fetch_emails_in_date_range(from_date=date_from, to_date=date_to)
+        else:
+            emails = gmail.fetch_all_unread_emails()
+
+        run.total = len(emails)
+        db.commit()
+        progress_cb({"type": "started", "run_id": run.id, "total": len(emails)})
+
+        written = 0
+        throttle = settings_row.pipeline_throttle_s
+
+        for email in emails:
+            gmail_id = email["id"]
+            subject = email["subject"]
+            sender = email.get("sender", "")
+            date_received = email.get("date_received", "")
+
+            ce = ClassifiedEmail(
+                run_id=run.id,
+                gmail_id=gmail_id,
+                subject=subject,
+                sender=sender,
+                date_received=date_received,
+            )
+            db.add(ce)
+            db.commit()
+
+            try:
+                category_name = agent.classify_email(
+                    subject=subject,
+                    sender=sender,
+                    date_received=date_received,
+                    body=email["body"],
+                )
+                category = CATEGORY_REGISTRY.get(category_name)
+                if category is None:
+                    ce.category = "Others"
+                    ce.error = f"Unknown category '{category_name}'"
+                    db.commit()
+                    progress_cb({
+                        "type": "email", "run_id": run.id, "gmail_id": gmail_id,
+                        "subject": subject, "error": ce.error,
+                    })
+                    continue
+
+                ce.category = category_name
+                # Persist excerpt + summary (best-effort; summary never raises).
+                ce.body_excerpt = (email.get("body") or "")[:8192]
+                summary_obj = agent.summarize_email(
+                    subject=subject,
+                    sender=sender,
+                    date_received=date_received,
+                    body=email["body"],
+                )
+                ce.summary = summary_obj.summary
+                ce.snippet = summary_obj.snippet
+                db.commit()
+                time.sleep(throttle)
+
+                rows = 0
+                if category_name == "Job Alerts":
+                    jobs = agent.extract_job_alerts(
+                        subject=subject, sender=sender,
+                        date_received=date_received, body=email["body"],
+                    )
+                    time.sleep(1)
+                    if sheets is not None:
+                        for job in jobs:
+                            sheets.append_row(category["tab"], _to_row(job, date_received))
+                    rows = len(jobs)
+                else:
+                    parsed = agent.extract_data(
+                        subject=subject, sender=sender,
+                        date_received=date_received, body=email["body"],
+                        schema=category["schema"],
+                    )
+                    time.sleep(throttle)
+                    if sheets is not None:
+                        sheets.append_row(category["tab"], _to_row(parsed, date_received))
+                    rows = 1
+
+                ce.rows_written = rows
+                db.commit()
+                written += rows
+
+                gmail.mark_as_read(gmail_id)
+
+                progress_cb({
+                    "type": "email", "run_id": run.id, "gmail_id": gmail_id,
+                    "subject": subject, "category": category_name, "rows_written": rows,
+                    "snippet": ce.snippet,
+                })
+
+            except Exception as e:  # noqa: BLE001
+                ce.error = str(e)[:500]
+                db.commit()
+                logger.exception("Pipeline failed for gmail_id=%s", gmail_id)
+                progress_cb({
+                    "type": "email", "run_id": run.id, "gmail_id": gmail_id,
+                    "subject": subject, "error": ce.error,
+                })
+
+            time.sleep(1)
+
+        run.status = "success"
+        run.written = written
+        run.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        logger.info("Run %s finished: total=%s written=%s", run.id, run.total, written)
+        progress_cb({
+            "type": "finished", "run_id": run.id,
+            "total": run.total, "written": written,
+        })
+        return run
+
+    except Exception as e:  # noqa: BLE001
+        db.rollback()
+        run = db.get(Run, run.id) or run
+        run.status = "error"
+        run.error = str(e)[:500]
+        run.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        logger.exception("Run %s failed", run.id)
+        progress_cb({"type": "finished", "run_id": run.id, "error": run.error})
+        raise

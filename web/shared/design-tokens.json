@@ -1,0 +1,99 @@
+{
+  "version": 2,
+  "source": "Derived from design/tokens.md — keep in sync.",
+  "color": {
+    "light": {
+      "bg": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "surface2": "#F5F5F7",
+      "surface3": "#FBFBFD",
+      "border": "#D2D2D7",
+      "borderStrong": "#86868B",
+      "fg": "#1D1D1F",
+      "fgMuted": "#6E6E73",
+      "fgSubtle": "#86868B"
+    },
+    "dark": {
+      "bg": "#000000",
+      "surface": "#1D1D1F",
+      "surface2": "#2C2C2E",
+      "surface3": "#1A1A1C",
+      "border": "#424245",
+      "borderStrong": "#6E6E73",
+      "fg": "#F5F5F7",
+      "fgMuted": "#A1A1A6",
+      "fgSubtle": "#86868B"
+    },
+    "brand": {
+      "primary": "#0071E3",
+      "primaryHover": "#0077ED",
+      "primaryActive": "#0066CC",
+      "primaryFg": "#FFFFFF",
+      "ring": "rgba(0, 113, 227, 0.4)"
+    },
+    "status": {
+      "success": "#30D158",
+      "warning": "#FF9F0A",
+      "danger": "#FF453A",
+      "info": "#0071E3"
+    },
+    "category": {
+      "jobAlerts": "#5E5CE6",
+      "jobApplications": "#30D158",
+      "subscriptions": "#FF9F0A",
+      "eInvoices": "#FF453A",
+      "travelBookings": "#64D2FF",
+      "others": "#8E8E93"
+    }
+  },
+  "radius": {
+    "sm": "8px",
+    "md": "12px",
+    "lg": "18px",
+    "xl": "28px",
+    "full": "9999px"
+  },
+  "shadow": {
+    "sm": "0 1px 2px rgba(29, 29, 31, 0.04)",
+    "md": "0 4px 16px rgba(29, 29, 31, 0.06)",
+    "lg": "0 16px 48px rgba(29, 29, 31, 0.12)"
+  },
+  "motion": {
+    "ease": "cubic-bezier(0.25, 0.1, 0.25, 1)",
+    "durFast": "120ms",
+    "durBase": "160ms",
+    "durSlow": "300ms"
+  },
+  "space": {
+    "xs": "4px",
+    "sm": "8px",
+    "md": "12px",
+    "lg": "16px",
+    "xl": "20px",
+    "2xl": "24px",
+    "3xl": "32px",
+    "4xl": "40px",
+    "5xl": "48px",
+    "6xl": "64px",
+    "7xl": "80px",
+    "8xl": "96px",
+    "9xl": "120px"
+  },
+  "typography": {
+    "display": { "family": "var(--font-geist-sans)", "weight": 600, "size": "80px", "lineHeight": "84px", "tracking": "-0.03em" },
+    "h1": { "family": "var(--font-geist-sans)", "weight": 600, "size": "40px", "lineHeight": "44px", "tracking": "-0.025em" },
+    "h2": { "family": "var(--font-geist-sans)", "weight": 600, "size": "28px", "lineHeight": "32px", "tracking": "-0.02em" },
+    "h3": { "family": "var(--font-geist-sans)", "weight": 500, "size": "20px", "lineHeight": "28px", "tracking": "-0.01em" },
+    "body": { "family": "var(--font-geist-sans)", "weight": 400, "size": "17px", "lineHeight": "26px", "tracking": "-0.005em" },
+    "small": { "family": "var(--font-geist-sans)", "weight": 400, "size": "14px", "lineHeight": "20px", "tracking": "0" },
+    "caption": { "family": "var(--font-geist-sans)", "weight": 500, "size": "12px", "lineHeight": "16px", "tracking": "0.06em", "transform": "uppercase" },
+    "mono": { "family": "var(--font-geist-mono)", "weight": 400, "size": "13px", "lineHeight": "20px", "tracking": "0" }
+  },
+  "z": {
+    "base": 0,
+    "nav": 20,
+    "drawer": 40,
+    "modal": 60,
+    "toast": 80
+  }
+}
