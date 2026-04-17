@@ -20,6 +20,10 @@ export class ApiError extends Error {
   }
 }
 
+export function isUnauth(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 401;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},

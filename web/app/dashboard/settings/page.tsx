@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { api, type Settings, type SettingsUpdate } from "@/lib/api";
+import { ErrorState, LoadingBlock } from "@/components/dashboard/states";
 
 const PROVIDERS = [
   { id: "groq", label: "Groq (recommended)" },
@@ -12,14 +13,41 @@ const PROVIDERS = [
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ok" | "error">(
+    "loading",
+  );
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [initializing, setInitializing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  const [refreshKey, setRefreshKey] = useState(0);
+
   useEffect(() => {
-    api.getSettings().then(setSettings).catch((e) => setErr(e.message));
-  }, []);
+    let cancelled = false;
+    api
+      .getSettings()
+      .then((s) => {
+        if (cancelled) return;
+        setSettings(s);
+        setLoadState("ok");
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setLoadErr(e instanceof Error ? e.message : "Load failed");
+        setLoadState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
+
+  function retry() {
+    setLoadState("loading");
+    setLoadErr(null);
+    setRefreshKey((k) => k + 1);
+  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -67,8 +95,23 @@ export default function SettingsPage() {
     }
   }
 
-  if (!settings) {
-    return <p className="text-sm text-fg-muted">Loading…</p>;
+  if (loadState === "loading") {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <LoadingBlock rows={6} />
+      </div>
+    );
+  }
+  if (loadState === "error" || !settings) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <ErrorState
+          title="Could not load settings"
+          message={loadErr ?? undefined}
+          onRetry={retry}
+        />
+      </div>
+    );
   }
 
   return (

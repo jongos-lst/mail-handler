@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, type ClassifiedEmail } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/dashboard/states";
 
 const CATEGORIES = [
   "Job Alerts",
@@ -30,6 +35,8 @@ export default function EmailsPage() {
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<ClassifiedEmail[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,13 +46,24 @@ export default function EmailsPage() {
         if (cancelled) return;
         setItems(p.items);
         setTotal(p.total);
+        setError(null);
+      })
+      .catch((e) => {
+        if (!cancelled)
+          setError(e instanceof Error ? e.message : "Load failed");
       });
     return () => {
       cancelled = true;
     };
-  }, [category, offset]);
+  }, [category, offset, refreshKey]);
 
-  const loading = items === null;
+  function retry() {
+    setItems(null);
+    setError(null);
+    setRefreshKey((k) => k + 1);
+  }
+
+  const loading = items === null && error === null;
 
   const pageFrom = total === 0 ? 0 : offset + 1;
   const pageTo = Math.min(offset + PAGE_SIZE, total);
@@ -91,16 +109,21 @@ export default function EmailsPage() {
         ))}
       </div>
 
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-        {loading && (
-          <p className="px-5 py-6 text-sm text-fg-muted">Loading…</p>
-        )}
-        {!loading && items && items.length === 0 && (
-          <p className="px-5 py-6 text-sm text-fg-muted">No emails.</p>
-        )}
-        {!loading &&
-          items &&
-          items.map((e) => (
+      {error && <ErrorState message={error} onRetry={retry} />}
+
+      {loading && <LoadingBlock rows={6} />}
+
+      {!loading && !error && items && items.length === 0 && (
+        <EmptyState
+          title="No emails yet"
+          hint="Trigger a run from the overview to populate this list."
+          action={{ label: "Go to overview", href: "/dashboard" }}
+        />
+      )}
+
+      {!loading && !error && items && items.length > 0 && (
+        <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+          {items.map((e) => (
             <Link
               key={e.id}
               href={`/dashboard/emails/${e.id}`}
@@ -140,7 +163,8 @@ export default function EmailsPage() {
               </div>
             </Link>
           ))}
-      </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between text-sm text-fg-muted">
         <span>

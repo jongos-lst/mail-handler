@@ -4,6 +4,7 @@ import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, runEventsUrl, type Run } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { EmptyState, ErrorState } from "@/components/dashboard/states";
 
 type EventLine =
   | { type: "status"; status: string; total?: number; written?: number }
@@ -115,9 +116,11 @@ export default function RunPage({
       </section>
 
       {run?.error && (
-        <div className="rounded-lg border border-danger bg-[rgba(255,69,58,0.08)] p-4 text-sm text-danger">
-          {run.error}
-        </div>
+        <ErrorState
+          title="Run failed"
+          message={run.error}
+          back={{ label: "← Back to overview", href: "/dashboard" }}
+        />
       )}
 
       <section>
@@ -125,11 +128,20 @@ export default function RunPage({
           Email timeline
         </h2>
         <div className="space-y-2">
-          {emailEvents.length === 0 && (
-            <p className="text-sm text-fg-muted">
-              Waiting for events…
-            </p>
+          {emailEvents.length === 0 && streamState !== "closed" && (
+            <EmptyState
+              title="Waiting for events…"
+              hint="The pipeline starts in a moment."
+            />
           )}
+          {emailEvents.length === 0 &&
+            streamState === "closed" &&
+            !run?.error && (
+              <EmptyState
+                title="No emails matched"
+                hint="Try a different date range or mode."
+              />
+            )}
           {emailEvents.map((e, i) => (
             <div
               key={`${e.gmail_id}-${i}`}

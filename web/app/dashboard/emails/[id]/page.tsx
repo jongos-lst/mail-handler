@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { api, type EmailDetail } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { ErrorState, LoadingBlock } from "@/components/dashboard/states";
 
 const CATEGORY_TINT: Record<string, string> = {
   "Job Alerts": "tint-job-alerts",
@@ -49,21 +50,21 @@ export default function EmailDetailPage({
   if (error) {
     return (
       <div className="mx-auto max-w-3xl">
-        <Link
-          href="/dashboard/emails"
-          className="text-sm text-fg-muted hover:text-fg"
-        >
-          ← Back to emails
-        </Link>
-        <p className="mt-4 rounded-lg border border-danger bg-[rgba(255,69,58,0.08)] p-4 text-sm text-danger">
-          {error}
-        </p>
+        <ErrorState
+          title="Could not load email"
+          message={error}
+          back={{ label: "← Back to emails", href: "/dashboard/emails" }}
+        />
       </div>
     );
   }
 
   if (!email) {
-    return <p className="text-sm text-fg-muted">Loading…</p>;
+    return (
+      <div className="mx-auto max-w-3xl">
+        <LoadingBlock rows={4} />
+      </div>
+    );
   }
 
   return (
