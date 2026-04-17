@@ -25,4 +25,4 @@ web/.vercel
 web/next-env.d.ts
 
 # misc
-.claude/PRPs/plans/completed/
+.claude/
