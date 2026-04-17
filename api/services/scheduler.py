@@ -15,7 +15,7 @@ from croniter import croniter
 from sqlalchemy import select
 
 from api.db.base import SessionLocal
-from api.db.models import UserSettings
+from api.db.models import Run, UserSettings
 from api.services import pipeline as pipeline_svc
 from api.services.oauth import load_user_credentials
 
@@ -40,15 +40,35 @@ def _valid_cron(expr: str) -> bool:
 
 def _run_for_user(user_id: int) -> None:
     """APScheduler callback — one DB session + fresh creds per tick."""
-    logger.info("Scheduled run firing for user_id=%s", user_id)
     db = SessionLocal()
     try:
-        creds = load_user_credentials(db, user_id)
-        pipeline_svc.run_pipeline(
-            db=db, user_id=user_id, creds=creds, mode="unread",
-        )
-    except Exception:
-        logger.exception("Scheduled run for user_id=%s failed", user_id)
+        s = db.get(UserSettings, user_id)
+        if s is None:
+            logger.info("Scheduler skip user_id=%s reason=no_settings", user_id)
+            return
+        if not s.llm_api_key_enc:
+            logger.info("Scheduler skip user_id=%s reason=no_api_key", user_id)
+            return
+        if not s.sheet_id:
+            logger.info("Scheduler skip user_id=%s reason=no_sheet", user_id)
+            return
+
+        run = Run(user_id=user_id, status="pending", mode="scheduled")
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+
+        logger.info("Scheduler firing user_id=%s run_id=%s", user_id, run.id)
+        try:
+            creds = load_user_credentials(db, user_id)
+            pipeline_svc.run_pipeline(
+                db=db, user_id=user_id, creds=creds,
+                mode="unread", run_id=run.id,
+            )
+        except Exception:
+            logger.exception(
+                "Scheduler run failed user_id=%s run_id=%s", user_id, run.id,
+            )
     finally:
         db.close()
 
@@ -62,7 +82,10 @@ def _upsert(user_id: int, cron: str) -> None:
         args=[user_id],
         replace_existing=True,
         misfire_grace_time=600,
+        max_instances=1,
+        coalesce=True,
     )
+    logger.info("Scheduler upsert user_id=%s cron=%r", user_id, cron)
 
 
 def start() -> None:
@@ -93,6 +116,8 @@ def refresh_all() -> None:
                 uid = int(job.id[len(_JOB_PREFIX):])
                 if uid not in active_ids:
                     scheduler.remove_job(job.id)
+
+        logger.info("Scheduler reconciled: %d active jobs", len(active_ids))
     finally:
         db.close()
 
@@ -103,6 +128,7 @@ def refresh_user(user_id: int, cron: str | None) -> None:
     if cron and _valid_cron(cron):
         _upsert(user_id, cron)
         return
+    logger.info("Scheduler remove user_id=%s", user_id)
     try:
         scheduler.remove_job(_job_id(user_id))
     except Exception:  # noqa: BLE001

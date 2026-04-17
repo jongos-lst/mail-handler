@@ -90,7 +90,7 @@ def run_pipeline(
         if run.id is None:
             raise LookupError(f"Run {run_id} not found")
         run.status = "running"
-        run.mode = mode
+        # run.mode intentionally NOT overwritten — caller owns the label when run_id is passed.
         run.date_from = date_from
         run.date_to = date_to
         run.started_at = datetime.now(timezone.utc)
