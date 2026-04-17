@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, type ClassifiedEmail, type Draft } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { EmptyState, ErrorState } from "@/components/dashboard/states";
 
 const TONES = ["friendly", "formal", "terse", "enthusiastic"] as const;
 
@@ -271,10 +272,19 @@ function DraftsInner() {
         </section>
       )}
 
-      {draft && status === "error" && draft.error && (
-        <p className="rounded-lg border border-danger bg-[rgba(255,69,58,0.08)] p-4 text-sm text-danger">
-          {draft.error}
-        </p>
+      {draft && status === "error" && (
+        <ErrorState
+          title="Draft generation failed"
+          message={draft.error ?? undefined}
+          onRetry={regenerate}
+        />
+      )}
+
+      {!draft && !draftId && (
+        <EmptyState
+          title="No draft yet"
+          hint="Pick a tone and describe what you want to say, then hit Generate."
+        />
       )}
     </div>
   );

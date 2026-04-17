@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, type Run, type Settings } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/dashboard/states";
 
 const STATUS_TINT: Record<Run["status"], string> = {
   pending: "bg-surface-2 text-fg-muted",
@@ -17,15 +22,31 @@ export default function DashboardPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([api.listRuns(10), api.getSettings().catch(() => null)])
       .then(([r, s]) => {
+        if (cancelled) return;
         setRuns(r);
         setSettings(s);
+        setError(null);
       })
-      .catch((e) => setError(e.message));
-  }, []);
+      .catch((e) => {
+        if (!cancelled)
+          setError(e instanceof Error ? e.message : "Load failed");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
+
+  function retry() {
+    setRuns(null);
+    setError(null);
+    setRefreshKey((k) => k + 1);
+  }
 
   const ready =
     settings !== null && settings.has_api_key && !!settings.sheet_id;
@@ -62,39 +83,19 @@ export default function DashboardPage() {
         </button>
       </header>
 
-      {!ready && settings !== null && (
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <p className="text-sm font-medium text-fg">Finish setup first</p>
-          <p className="mt-1 text-sm text-fg-muted">
-            {!settings.has_api_key
-              ? "Add an LLM API key in Settings."
-              : "Paste a destination Google Sheet URL in Settings."}
-          </p>
-          <Link
-            href="/dashboard/settings"
-            className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
-          >
-            Go to Settings →
-          </Link>
-        </div>
-      )}
-
-      {error && (
-        <div className="rounded-lg border border-danger bg-[rgba(255,69,58,0.08)] p-4 text-sm text-danger">
-          {error}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={retry} />}
 
       <section>
         <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-fg-muted">
           Recent runs
         </h2>
         {runs === null ? (
-          <p className="text-sm text-fg-muted">Loading…</p>
+          <LoadingBlock rows={4} />
         ) : runs.length === 0 ? (
-          <p className="text-sm text-fg-muted">
-            No runs yet — start one above.
-          </p>
+          <EmptyState
+            title="No runs yet"
+            hint="Trigger your first run with the button above."
+          />
         ) : (
           <div className="divide-y divide-border rounded-lg border border-border bg-surface">
             {runs.map((r) => (

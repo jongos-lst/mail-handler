@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, ApiError, type Me } from "@/lib/api";
+import { usePathname, useRouter } from "next/navigation";
+import { api, ApiError, type Me, type Settings } from "@/lib/api";
 import { Sidebar } from "@/components/dashboard/sidebar";
 
 export default function DashboardLayout({
@@ -9,15 +10,24 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [me, setMe] = useState<Me | null>(null);
+  const [, setSettings] = useState<Settings | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "unauth">("loading");
 
   useEffect(() => {
-    api
-      .me()
-      .then((m) => {
+    Promise.all([api.me(), api.getSettings().catch(() => null)])
+      .then(([m, s]) => {
         setMe(m);
+        setSettings(s);
         setState("ok");
+        const ready = s !== null && s.has_api_key && !!s.sheet_id;
+        if (!ready && pathname !== "/dashboard/onboarding") {
+          router.replace("/dashboard/onboarding");
+        } else if (ready && pathname === "/dashboard/onboarding") {
+          router.replace("/dashboard");
+        }
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) {
@@ -26,7 +36,7 @@ export default function DashboardLayout({
           setState("unauth");
         }
       });
-  }, []);
+  }, [pathname, router]);
 
   if (state === "loading") {
     return (

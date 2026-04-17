@@ -1,5 +1,10 @@
 import { CategoryPill } from "@/components/category-pill";
 import { categories } from "@/lib/categories";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/dashboard/states";
 
 export const metadata = {
   title: "Styleguide — mail-handler",
@@ -88,6 +93,23 @@ export default function Styleguide() {
           <span className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1 text-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-info" /> info
           </span>
+        </div>
+      </section>
+
+      <section className="mt-12">
+        <h2 className="text-xl font-semibold tracking-tight">States</h2>
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <LoadingBlock rows={3} />
+          <EmptyState
+            title="No runs yet"
+            hint="Trigger one from the overview."
+            action={{ label: "Start a run", href: "/dashboard" }}
+          />
+          <ErrorState
+            title="Request failed"
+            message="500 Server Error — could not reach API"
+            back={{ label: "Go home", href: "/" }}
+          />
         </div>
       </section>
 
