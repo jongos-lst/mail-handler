@@ -1,8 +1,9 @@
-"""APScheduler wrapper that drives per-user scheduled runs.
+"""APScheduler wrapper that auto-enrolls every eligible user into a
+1-minute polling job. Eligibility = has API key AND has sheet_id.
 
-The FastAPI lifespan calls `start()` on boot — which enumerates all users with
-a non-null `schedule_cron` and registers one job per user. `/settings` PUT
-calls `refresh_user()` so toggling a cron takes effect without a reboot.
+The FastAPI lifespan calls `start()` on boot — which enumerates all eligible
+users and registers one interval job per user. `/settings` PUT calls
+`refresh_user()` so granting or revoking eligibility takes effect immediately.
 """
 
 from __future__ import annotations
@@ -10,8 +11,7 @@ from __future__ import annotations
 import logging
 
 from apscheduler.schedulers.background import BackgroundScheduler
-from apscheduler.triggers.cron import CronTrigger
-from croniter import croniter
+from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
 
 from api.db.base import SessionLocal
@@ -24,18 +24,15 @@ logger = logging.getLogger(__name__)
 scheduler = BackgroundScheduler(timezone="UTC")
 
 _JOB_PREFIX = "user-"
+_INTERVAL_MINUTES = 1
 
 
 def _job_id(user_id: int) -> str:
     return f"{_JOB_PREFIX}{user_id}"
 
 
-def _valid_cron(expr: str) -> bool:
-    try:
-        croniter(expr)
-    except Exception:  # noqa: BLE001
-        return False
-    return True
+def _is_eligible(s: UserSettings) -> bool:
+    return bool(s.llm_api_key_enc) and bool(s.sheet_id)
 
 
 def _run_for_user(user_id: int) -> None:
@@ -43,14 +40,8 @@ def _run_for_user(user_id: int) -> None:
     db = SessionLocal()
     try:
         s = db.get(UserSettings, user_id)
-        if s is None:
-            logger.info("Scheduler skip user_id=%s reason=no_settings", user_id)
-            return
-        if not s.llm_api_key_enc:
-            logger.info("Scheduler skip user_id=%s reason=no_api_key", user_id)
-            return
-        if not s.sheet_id:
-            logger.info("Scheduler skip user_id=%s reason=no_sheet", user_id)
+        if s is None or not _is_eligible(s):
+            logger.info("Scheduler skip user_id=%s reason=ineligible", user_id)
             return
 
         run = Run(user_id=user_id, status="pending", mode="scheduled")
@@ -73,11 +64,10 @@ def _run_for_user(user_id: int) -> None:
         db.close()
 
 
-def _upsert(user_id: int, cron: str) -> None:
-    trigger = CronTrigger.from_crontab(cron, timezone="UTC")
+def _upsert(user_id: int) -> None:
     scheduler.add_job(
         _run_for_user,
-        trigger=trigger,
+        trigger=IntervalTrigger(minutes=_INTERVAL_MINUTES),
         id=_job_id(user_id),
         args=[user_id],
         replace_existing=True,
@@ -85,7 +75,15 @@ def _upsert(user_id: int, cron: str) -> None:
         max_instances=1,
         coalesce=True,
     )
-    logger.info("Scheduler upsert user_id=%s cron=%r", user_id, cron)
+    logger.info("Scheduler upsert user_id=%s", user_id)
+
+
+def _remove(user_id: int) -> None:
+    logger.info("Scheduler remove user_id=%s", user_id)
+    try:
+        scheduler.remove_job(_job_id(user_id))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def start() -> None:
@@ -107,8 +105,8 @@ def refresh_all() -> None:
         rows = db.scalars(select(UserSettings)).all()
         active_ids: set[int] = set()
         for s in rows:
-            if s.schedule_cron and _valid_cron(s.schedule_cron):
-                _upsert(s.user_id, s.schedule_cron)
+            if _is_eligible(s):
+                _upsert(s.user_id)
                 active_ids.add(s.user_id)
 
         for job in list(scheduler.get_jobs()):
@@ -122,14 +120,10 @@ def refresh_all() -> None:
         db.close()
 
 
-def refresh_user(user_id: int, cron: str | None) -> None:
+def refresh_user(user_id: int, settings: UserSettings | None) -> None:
     if not scheduler.running:
         return
-    if cron and _valid_cron(cron):
-        _upsert(user_id, cron)
+    if settings is None or not _is_eligible(settings):
+        _remove(user_id)
         return
-    logger.info("Scheduler remove user_id=%s", user_id)
-    try:
-        scheduler.remove_job(_job_id(user_id))
-    except Exception:  # noqa: BLE001
-        pass
+    _upsert(user_id)

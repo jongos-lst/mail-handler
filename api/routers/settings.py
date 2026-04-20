@@ -45,7 +45,6 @@ class SettingsOut(BaseModel):
     llm_provider: str
     llm_model: str | None
     sheet_id: str | None
-    schedule_cron: str | None
     pipeline_throttle_s: float
     has_api_key: bool = False
 
@@ -55,7 +54,6 @@ class SettingsUpdate(BaseModel):
     llm_model: str | None = None
     llm_api_key: str | None = None  # plaintext — encrypted on persist
     sheet_url: str | None = None
-    schedule_cron: str | None = None
     pipeline_throttle_s: float | None = None
 
 
@@ -64,7 +62,6 @@ def _to_out(s: UserSettings) -> SettingsOut:
         llm_provider=s.llm_provider,
         llm_model=s.llm_model,
         sheet_id=s.sheet_id,
-        schedule_cron=s.schedule_cron,
         pipeline_throttle_s=s.pipeline_throttle_s,
         has_api_key=bool(s.llm_api_key_enc),
     )
@@ -103,8 +100,6 @@ def update_settings(
         s.llm_api_key_enc = encrypt(payload.llm_api_key) if payload.llm_api_key else None
     if payload.sheet_url is not None:
         s.sheet_id = _parse_sheet_id(payload.sheet_url)
-    if payload.schedule_cron is not None:
-        s.schedule_cron = payload.schedule_cron or None
     if payload.pipeline_throttle_s is not None:
         if payload.pipeline_throttle_s < 0:
             raise HTTPException(status_code=400, detail="throttle must be ≥ 0")
@@ -113,8 +108,7 @@ def update_settings(
     db.commit()
     db.refresh(s)
 
-    if payload.schedule_cron is not None:
-        scheduler_svc.refresh_user(user.id, s.schedule_cron)
+    scheduler_svc.refresh_user(user.id, s)
 
     logger.info("Settings updated for user_id=%s", user.id)
     return _to_out(s)

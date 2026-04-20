@@ -59,7 +59,6 @@ export default function SettingsPage() {
       llm_provider: form.get("llm_provider") as SettingsUpdate["llm_provider"],
       llm_model: (form.get("llm_model") as string) || null,
       sheet_url: (form.get("sheet_url") as string) || null,
-      schedule_cron: (form.get("schedule_cron") as string) || null,
       pipeline_throttle_s: Number(form.get("pipeline_throttle_s") || 10),
     };
     const key = (form.get("llm_api_key") as string) || "";
@@ -119,7 +118,8 @@ export default function SettingsPage() {
       <header>
         <h1 className="text-3xl font-semibold tracking-tight text-fg">Settings</h1>
         <p className="mt-1 text-sm text-fg-muted">
-          Pick your LLM, paste your destination sheet, and set the run schedule.
+          Pick your LLM, paste your destination sheet, and we&apos;ll auto-refresh
+          your classified mail every minute in the background.
         </p>
       </header>
 
@@ -176,26 +176,16 @@ export default function SettingsPage() {
           />
         </Field>
 
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Schedule (cron, UTC)" hint="e.g. 0 * * * * → hourly">
-            <input
-              name="schedule_cron"
-              defaultValue={settings.schedule_cron ?? ""}
-              placeholder="leave empty to disable"
-              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
-            />
-          </Field>
-          <Field label="Throttle between calls (sec)">
-            <input
-              name="pipeline_throttle_s"
-              type="number"
-              step="0.5"
-              min="0"
-              defaultValue={settings.pipeline_throttle_s}
-              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
-            />
-          </Field>
-        </div>
+        <Field label="Throttle between calls (sec)">
+          <input
+            name="pipeline_throttle_s"
+            type="number"
+            step="0.5"
+            min="0"
+            defaultValue={settings.pipeline_throttle_s}
+            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+          />
+        </Field>
 
         <div className="flex items-center gap-4 pt-2">
           <button

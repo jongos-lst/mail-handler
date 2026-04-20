@@ -82,7 +82,6 @@ class UserSettings(Base):
     # Optional user-supplied API key (encrypted). Falls back to server-wide key.
     llm_api_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     sheet_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    schedule_cron: Mapped[str | None] = mapped_column(String(64), nullable=True)
     pipeline_throttle_s: Mapped[float] = mapped_column(default=10.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
