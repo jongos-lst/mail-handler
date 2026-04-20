@@ -30,7 +30,22 @@ export default function EmailDetailPage({
   const router = useRouter();
 
   useEffect(() => {
-    api.getEmail(emailId).then(setEmail).catch((e) => setError(e.message));
+    let cancelled = false;
+    api
+      .getEmail(emailId)
+      .then((e) => {
+        if (cancelled) return;
+        setEmail(e);
+        if (e.read_at === null) {
+          api.markEmailRead(emailId).catch(() => {});
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [emailId]);
 
   async function replyWithAi() {

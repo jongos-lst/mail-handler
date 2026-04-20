@@ -39,6 +39,14 @@ export default function EmailsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshErr, setRefreshErr] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [qDebounced, setQDebounced] = useState("");
+  const [sender, setSender] = useState("");
+  const [senderDebounced, setSenderDebounced] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [marking, setMarking] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -48,9 +56,28 @@ export default function EmailsPage() {
   }, []);
 
   useEffect(() => {
+    const t = setTimeout(() => setQDebounced(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSenderDebounced(sender), 300);
+    return () => clearTimeout(t);
+  }, [sender]);
+
+  useEffect(() => {
     let cancelled = false;
     api
-      .listEmails({ category: category || undefined, limit: PAGE_SIZE, offset })
+      .listEmails({
+        category: category || undefined,
+        q: qDebounced || undefined,
+        sender: senderDebounced || undefined,
+        read: unreadOnly ? false : undefined,
+        from: from || undefined,
+        to: to || undefined,
+        limit: PAGE_SIZE,
+        offset,
+      })
       .then((p) => {
         if (cancelled) return;
         setItems(p.items);
@@ -64,12 +91,46 @@ export default function EmailsPage() {
     return () => {
       cancelled = true;
     };
-  }, [category, offset, refreshKey]);
+  }, [
+    category,
+    offset,
+    refreshKey,
+    qDebounced,
+    senderDebounced,
+    unreadOnly,
+    from,
+    to,
+  ]);
 
   function retry() {
     setItems(null);
     setError(null);
     setRefreshKey((k) => k + 1);
+  }
+
+  async function onMarkAllRead() {
+    setMarking(true);
+    try {
+      await api.markAllEmailsRead({
+        category: category || undefined,
+        q: qDebounced || undefined,
+        sender: senderDebounced || undefined,
+        from: from || undefined,
+        to: to || undefined,
+      });
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  function clearFilters() {
+    setQ("");
+    setSender("");
+    setUnreadOnly(false);
+    setFrom("");
+    setTo("");
+    setOffset(0);
   }
 
   async function onRefresh() {
@@ -135,6 +196,70 @@ export default function EmailsPage() {
         </div>
       </header>
 
+      <div className="space-y-3 rounded-lg border border-border bg-surface p-4">
+        <input
+          type="search"
+          placeholder="Search subject, sender, summary…"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOffset(0);
+          }}
+          className="w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="text"
+            placeholder="Sender filter"
+            value={sender}
+            onChange={(e) => {
+              setSender(e.target.value);
+              setOffset(0);
+            }}
+            className="min-w-[180px] flex-1 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-muted"
+          />
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setOffset(0);
+            }}
+            className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg"
+          />
+          <span className="text-xs text-fg-muted">to</span>
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setOffset(0);
+            }}
+            className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg"
+          />
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-fg">
+            <input
+              type="checkbox"
+              checked={unreadOnly}
+              onChange={(e) => {
+                setUnreadOnly(e.target.checked);
+                setOffset(0);
+              }}
+              className="h-4 w-4 accent-primary"
+            />
+            Unread only
+          </label>
+          {(q || sender || unreadOnly || from || to) && (
+            <button
+              onClick={clearFilters}
+              className="text-xs text-fg-muted underline hover:text-fg"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <FilterChip
           active={category === ""}
@@ -157,6 +282,15 @@ export default function EmailsPage() {
             {c}
           </FilterChip>
         ))}
+        {items && items.some((e) => e.read_at === null) && (
+          <button
+            onClick={onMarkAllRead}
+            disabled={marking}
+            className="ml-auto rounded-full border border-border px-3 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+          >
+            {marking ? "Marking…" : "Mark all read"}
+          </button>
+        )}
       </div>
 
       {error && <ErrorState message={error} onRetry={retry} />}
@@ -181,7 +315,15 @@ export default function EmailsPage() {
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-fg">
+                  <p
+                    className={cn(
+                      "truncate text-sm text-fg",
+                      e.read_at === null ? "font-semibold" : "font-normal",
+                    )}
+                  >
+                    {e.read_at === null && (
+                      <span className="mr-1.5 text-primary">●</span>
+                    )}
                     {e.subject ?? e.gmail_id}
                   </p>
                   <p className="mt-1 line-clamp-2 text-sm text-fg-muted">

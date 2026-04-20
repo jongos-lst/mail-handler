@@ -100,6 +100,7 @@ export type ClassifiedEmail = {
   snippet: string | null;
   rows_written: number | null;
   error: string | null;
+  read_at: string | null;
   classified_at: string;
 };
 
@@ -161,6 +162,9 @@ export const api = {
 
   listEmails: (params: {
     category?: string;
+    q?: string;
+    sender?: string;
+    read?: boolean;
     run_id?: number;
     limit?: number;
     offset?: number;
@@ -173,6 +177,26 @@ export const api = {
     });
     const suffix = qs.toString() ? `?${qs}` : "";
     return request<EmailsPage>(`/emails${suffix}`);
+  },
+
+  markEmailRead: (id: number) =>
+    request<void>(`/emails/${id}`, { method: "PATCH" }),
+
+  markAllEmailsRead: (params: {
+    category?: string;
+    q?: string;
+    sender?: string;
+    from?: string;
+    to?: string;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return request<{ updated: number }>(`/emails/mark-all-read${suffix}`, {
+      method: "POST",
+    });
   },
 
   initializeSheet: () =>
