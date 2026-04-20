@@ -105,6 +105,7 @@ export type ClassifiedEmail = {
 
 export type EmailDetail = ClassifiedEmail & {
   body_excerpt: string | null;
+  body_html: string | null;
 };
 
 export type EmailsPage = {

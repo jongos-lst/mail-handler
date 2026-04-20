@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from api.db.models import ClassifiedEmail, Run, UserSettings
 from api.services.crypto import decrypt
+from api.services.sanitize import sanitize_html
 from src.ai_agent import ExtractionAgent
 from src.gmail_client import GmailClient
 from src.model import EInvoice, JobAlert, JobApplication, Others, Subscription, TravelBooking
@@ -164,6 +165,7 @@ def run_pipeline(
                 ce.category = category_name
                 # Persist excerpt + summary (best-effort; summary never raises).
                 ce.body_excerpt = (email.get("body") or "")[:8192]
+                ce.body_html = sanitize_html(email.get("body_html"))
                 summary_obj = agent.summarize_email(
                     subject=subject,
                     sender=sender,

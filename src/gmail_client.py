@@ -55,13 +55,15 @@ class GmailClient:
                 sender = next((h["value"] for h in headers if h["name"].lower() == "from"), "Unknown Sender")
                 date_received = next((h["value"] for h in headers if h["name"].lower() == "date"), "Unknown Date")
                 body = self._extract_body(payload)
+                body_html = self._extract_html_body(payload)
 
                 email_data.append({
                     "date_received": date_received,
                     "id": msg_id,
                     "subject": subject,
                     "sender": sender,
-                    "body": body
+                    "body": body,
+                    "body_html": body_html,
                 })
             except Exception as e:
                 logger.error(f"Failed to fetch details for message {msg_id}: {e}")
@@ -81,6 +83,20 @@ class GmailClient:
                     return base64.urlsafe_b64decode(data).decode("utf-8")
                 elif part.get("mimeType") == "multipart/alternative":
                     return self._extract_body(part)
+        return ""
+
+    def _extract_html_body(self, payload: dict) -> str:
+        """Recursively extracts the text/html part of the payload. Returns '' if none."""
+        if payload.get("mimeType") == "text/html" and "data" in payload.get("body", {}):
+            return base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8", errors="replace")
+        for part in payload.get("parts", []):
+            mime = part.get("mimeType", "")
+            if mime == "text/html" and "data" in part.get("body", {}):
+                return base64.urlsafe_b64decode(part["body"]["data"]).decode("utf-8", errors="replace")
+            if mime.startswith("multipart/"):
+                found = self._extract_html_body(part)
+                if found:
+                    return found
         return ""
 
     def mark_as_read(self, msg_id: str):

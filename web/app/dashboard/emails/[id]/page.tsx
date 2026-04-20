@@ -26,6 +26,7 @@ export default function EmailDetailPage({
   const [email, setEmail] = useState<EmailDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
+  const [showSource, setShowSource] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -106,14 +107,36 @@ export default function EmailDetailPage({
         </section>
       )}
 
-      {email.body_excerpt && (
+      {(email.body_html || email.body_excerpt) && (
         <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">
-            Body
-          </h2>
-          <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 text-sm text-fg">
-            {email.body_excerpt}
-          </pre>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+              Body
+            </h2>
+            {email.body_html && (
+              <button
+                onClick={() => setShowSource((v) => !v)}
+                className="text-xs text-fg-muted hover:text-fg"
+              >
+                {showSource ? "Rendered" : "Source"}
+              </button>
+            )}
+          </div>
+          {email.body_html && !showSource ? (
+            <iframe
+              title="Email body"
+              srcDoc={email.body_html}
+              sandbox=""
+              referrerPolicy="no-referrer"
+              className="block h-[70vh] w-full rounded-lg border border-border bg-white"
+            />
+          ) : (
+            email.body_excerpt && (
+              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 text-sm text-fg">
+                {email.body_excerpt}
+              </pre>
+            )
+          )}
         </section>
       )}
 
