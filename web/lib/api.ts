@@ -62,7 +62,6 @@ export type Settings = {
   llm_provider: string;
   llm_model: string | null;
   sheet_id: string | null;
-  schedule_cron: string | null;
   pipeline_throttle_s: number;
   has_api_key: boolean;
 };
@@ -72,7 +71,6 @@ export type SettingsUpdate = Partial<{
   llm_model: string | null;
   llm_api_key: string | null;
   sheet_url: string | null;
-  schedule_cron: string | null;
   pipeline_throttle_s: number;
 }>;
 

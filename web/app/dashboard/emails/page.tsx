@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type ClassifiedEmail } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
@@ -37,6 +37,15 @@ export default function EmailsPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshErr, setRefreshErr] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +72,35 @@ export default function EmailsPage() {
     setRefreshKey((k) => k + 1);
   }
 
+  async function onRefresh() {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setRefreshing(true);
+    setRefreshErr(null);
+    try {
+      const run = await api.createRun({ mode: "unread" });
+      while (!ac.signal.aborted) {
+        await new Promise((r) => setTimeout(r, 2000));
+        if (ac.signal.aborted) break;
+        const r = await api.getRun(run.id);
+        if (r.status === "success" || r.status === "error") {
+          if (r.status === "error" && !ac.signal.aborted) {
+            setRefreshErr(r.error ?? "Run failed");
+          }
+          break;
+        }
+      }
+      if (!ac.signal.aborted) setRefreshKey((k) => k + 1);
+    } catch (e: unknown) {
+      if (!ac.signal.aborted) {
+        setRefreshErr(e instanceof Error ? e.message : "Refresh failed");
+      }
+    } finally {
+      if (!ac.signal.aborted) setRefreshing(false);
+    }
+  }
+
   const loading = items === null && error === null;
 
   const pageFrom = total === 0 ? 0 : offset + 1;
@@ -76,13 +114,25 @@ export default function EmailsPage() {
           <p className="mt-1 text-sm text-fg-muted">
             Every email that has been classified, across all runs.
           </p>
+          {refreshErr && (
+            <p className="mt-2 text-sm text-danger">{refreshErr}</p>
+          )}
         </div>
-        <Link
-          href="/dashboard/drafts"
-          className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover"
-        >
-          + Compose with AI
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="rounded-full border border-border px-4 py-2 text-sm font-medium text-fg transition-colors hover:bg-surface-2 disabled:opacity-40"
+          >
+            {refreshing ? "Refreshing…" : "↻ Refresh"}
+          </button>
+          <Link
+            href="/dashboard/drafts"
+            className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover"
+          >
+            + Compose with AI
+          </Link>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-2">
