@@ -31,6 +31,9 @@ langchain-groq>=1.0
 openai>=2.0
 pydantic>=2.10
 
+# HTML sanitizer
+bleach[css]>=6.2
+
 # Scheduler
 apscheduler>=3.11
 croniter>=3.0

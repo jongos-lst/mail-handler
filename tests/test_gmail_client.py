@@ -57,6 +57,55 @@ class TestExtractBody:
         assert client._extract_body(payload) == ""
 
 
+class TestExtractHtmlBody:
+    def test_html_single_part(self):
+        client = _make_client()
+        encoded = base64.urlsafe_b64encode(b"<p>hi</p>").decode()
+        payload = {"mimeType": "text/html", "body": {"data": encoded}}
+        assert client._extract_html_body(payload) == "<p>hi</p>"
+
+    def test_html_in_multipart_alternative(self):
+        client = _make_client()
+        encoded = base64.urlsafe_b64encode(b"<h1>x</h1>").decode()
+        payload = {
+            "parts": [
+                {"mimeType": "text/plain", "body": {"data": "ignored"}},
+                {"mimeType": "text/html", "body": {"data": encoded}},
+            ]
+        }
+        assert client._extract_html_body(payload) == "<h1>x</h1>"
+
+    def test_html_nested_multipart_related(self):
+        client = _make_client()
+        encoded = base64.urlsafe_b64encode(b"<p>nested</p>").decode()
+        payload = {
+            "parts": [
+                {
+                    "mimeType": "multipart/related",
+                    "parts": [
+                        {
+                            "mimeType": "multipart/alternative",
+                            "parts": [
+                                {"mimeType": "text/plain", "body": {"data": "t"}},
+                                {"mimeType": "text/html", "body": {"data": encoded}},
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        assert client._extract_html_body(payload) == "<p>nested</p>"
+
+    def test_no_html_returns_empty(self):
+        client = _make_client()
+        payload = {"parts": [{"mimeType": "text/plain", "body": {"data": "t"}}]}
+        assert client._extract_html_body(payload) == ""
+
+    def test_empty_payload(self):
+        client = _make_client()
+        assert client._extract_html_body({}) == ""
+
+
 class TestDateRangeQuery:
     def test_query_construction_with_to_date(self):
         client = _make_client()

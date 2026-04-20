@@ -35,6 +35,7 @@ class EmailOut(BaseModel):
 
 class EmailDetail(EmailOut):
     body_excerpt: str | None
+    body_html: str | None
 
 
 class EmailsPage(BaseModel):
