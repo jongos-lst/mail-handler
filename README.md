@@ -1,6 +1,12 @@
 # Mail Handler
 
+[![CI](https://github.com/jongos-lst/mail-handler/actions/workflows/ci.yml/badge.svg)](https://github.com/jongos-lst/mail-handler/actions/workflows/ci.yml)
+[![Deploy backend](https://github.com/jongos-lst/mail-handler/actions/workflows/deploy-backend.yml/badge.svg)](https://github.com/jongos-lst/mail-handler/actions/workflows/deploy-backend.yml)
+[![CodeQL](https://github.com/jongos-lst/mail-handler/actions/workflows/codeql.yml/badge.svg)](https://github.com/jongos-lst/mail-handler/actions/workflows/codeql.yml)
+
 An automated email processing pipeline that fetches Gmail messages, classifies them using an LLM, extracts structured data, and writes the results to a Google Sheet.
+
+See [`.github/DEPLOYMENT.md`](.github/DEPLOYMENT.md) for the deployment runbook, secret rotation, and rollback steps.
 
 ## How It Works
 
