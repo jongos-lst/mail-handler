@@ -36,7 +36,7 @@ RUN pip install --no-cache-dir /wheels/*.whl && rm -rf /wheels
 
 COPY --chown=app:app api /app/api
 COPY --chown=app:app src /app/src
-COPY --chown=app:app config.py main.py alembic.ini /app/
+COPY --chown=app:app alembic.ini /app/
 
 USER app
 

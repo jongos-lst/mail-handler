@@ -1,5 +1,4 @@
 [allowlist]
 paths = [
-    ".env_example",
     "tests/",
 ]

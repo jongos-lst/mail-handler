@@ -53,97 +53,62 @@ Set `LLM_PROVIDER` in `.env` to switch providers.
 
 ```
 mail_handler/
-├── main.py               # Pipeline entrypoint + orchestration
-├── config.py             # Env vars + Google OAuth credentials
-├── run_agent.sh          # Shell wrapper for cron
+├── api/                  # FastAPI backend (deployed to Fly.io)
+│   ├── main.py           # ASGI entrypoint
+│   ├── routers/          # auth, emails, runs, drafts, settings, sheets, proxy
+│   ├── services/         # OAuth, pipeline, scheduler, image proxy, sanitize
+│   ├── alembic/          # DB migrations
+│   └── db/               # SQLAlchemy models
 ├── src/
 │   ├── ai_agent.py       # LLM classification + extraction (multi-provider)
 │   ├── gmail_client.py   # Gmail API client
 │   ├── sheet_client.py   # Google Sheets API client
 │   └── model.py          # Pydantic schemas for each category
-├── logs/
-│   ├── app.log           # Per-email classification + extraction logs
-│   └── cron.log          # Cron execution logs
-├── credentials.json      # Google OAuth2 app credentials (not committed)
-└── token.json            # OAuth2 user token (not committed)
+├── web/                  # Next.js frontend (deployed to Vercel)
+├── tests/                # pytest suite
+├── Dockerfile.api        # Multi-stage image used by Fly
+└── fly.toml              # Fly.io app config + release_command for migrations
 ```
 
-## Setup
+## Local Development
 
-### 1. Prerequisites
+### Prerequisites
 
-- Python 3.11+
-- A [Google Cloud project](https://console.cloud.google.com/) with **Gmail API** and **Google Sheets API** enabled
-- An LLM provider: [Gemini API key](https://aistudio.google.com/), [OpenRouter API key](https://openrouter.ai/), or a local [Ollama](https://ollama.ai/) instance
+- Python 3.11+, Node 20+
+- A [Google Cloud project](https://console.cloud.google.com/) with **Gmail API** + **Google Sheets API** enabled
+- A Postgres database (Neon, Supabase, or local)
+- An LLM provider: [Gemini](https://aistudio.google.com/), [OpenRouter](https://openrouter.ai/), [Groq](https://groq.com/), or local [Ollama](https://ollama.ai/)
 
-### 2. Google OAuth Credentials
-
-1. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth 2.0 Client ID** (Desktop app)
-2. Download the JSON and save it as `credentials.json` in the project root
-3. On first run, a browser window will open for consent — this generates `token.json`
-
-### 3. Google Sheet
-
-Create a new Google Sheet with **6 tabs** named exactly:
-
-`Job Alerts`, `Job Applications`, `Subscriptions`, `E-Invoices`, `Travel Bookings`, `Others`
-
-Copy the Sheet ID from the URL: `https://docs.google.com/spreadsheets/d/<SHEET_ID>/edit`
-
-### 4. Install Dependencies
+### Backend
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+cd api
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r ../requirements-dev.txt
+cp .env.example .env   # then fill in the values
+alembic upgrade head
+uvicorn api.main:app --reload --port 8000
 ```
 
-### 5. Configure Environment
+### Frontend
 
 ```bash
-cp .env_example .env
+cd web
+npm install
+npm run dev     # http://localhost:3000
 ```
 
-Edit `.env`:
+`NEXT_PUBLIC_API_URL` should point at `http://localhost:8000` for local dev.
 
-```env
-GOOGLE_SHEET_ID=your_sheet_id
-LLM_PROVIDER=gemini              # or 'openrouter' or 'ollama'
-GOOGLE_AI_API_KEY=your_key       # for gemini
-OPENROUTER_API_KEY=your_key      # for openrouter
-OLLAMA_BASE_URL=http://localhost:11434  # for ollama
-```
-
-## Running
-
-### Process All Unread Emails (default)
+### Tests
 
 ```bash
-python main.py
+pytest tests/                                    # backend
+cd web && npm run lint && npm run typecheck      # frontend
 ```
 
-### Process Emails by Date Range
+## Deployment
 
-```bash
-# Single day
-python main.py --mode date-range --from-date 2024-01-15
+The backend deploys automatically to Fly.io on every push to `main` via `.github/workflows/deploy-backend.yml`. The frontend deploys via Vercel's GitHub integration.
 
-# Date range (inclusive)
-python main.py --mode date-range --from-date 2024-01-01 --to-date 2024-01-31
-```
-
-### Cron Schedule
-
-```bash
-# Run daily at 11pm (UTC+8) — add with: crontab -e
-0 15 * * * /path/to/mail_handler/run_agent.sh
-```
-
-`run_agent.sh` defaults to processing today's emails (UTC+8) when run without arguments.
-
-## Logs
-
-| File | Contents |
-|---|---|
-| `logs/app.log` | Per-email classification, extraction results, errors |
-| `logs/cron.log` | Cron timestamps and full pipeline stdout/stderr |
+See [`.github/DEPLOYMENT.md`](.github/DEPLOYMENT.md) for the full runbook — secrets, branch protection, and rollback procedure.
