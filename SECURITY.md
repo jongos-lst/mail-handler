@@ -4,7 +4,7 @@
 
 If you find a security issue in Mail Handler, please **do not open a public GitHub issue**.
 
-Instead, email **jongos.lst@gmail.com** with:
+Instead, email **jonglst.tech@gmail.com** with:
 
 - A description of the issue and its impact
 - Steps to reproduce (URLs, payloads, expected vs actual behavior)
