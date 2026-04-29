@@ -4,7 +4,7 @@ uvicorn[standard]>=0.34,<1.0
 python-multipart>=0.0.20
 
 # Config / env
-python-dotenv>=1.0
+python-dotenv>=1.2.2
 
 # Database
 sqlalchemy>=2.0
