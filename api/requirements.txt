@@ -35,5 +35,5 @@ pydantic>=2.10
 bleach[css]>=6.2
 
 # Scheduler
-apscheduler>=3.11
+apscheduler>=3.11.2
 croniter>=3.0
