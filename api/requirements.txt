@@ -36,4 +36,4 @@ bleach[css]>=6.2
 
 # Scheduler
 apscheduler>=3.11
-croniter>=3.0
+croniter>=6.2.2
