@@ -1,0 +1,10 @@
+# Default reviewer for everything.
+*  @jongos-lst
+
+# Critical surfaces require explicit attention.
+/api/services/oauth.py        @jongos-lst
+/api/services/image_proxy.py  @jongos-lst
+/api/services/sanitize.py     @jongos-lst
+/.github/workflows/           @jongos-lst
+/fly.toml                     @jongos-lst
+/Dockerfile.api               @jongos-lst
