@@ -17,10 +17,24 @@ from api.services.image_proxy import sign_url
 
 router = APIRouter(prefix="/emails", tags=["emails"])
 
-# Captures the value of an `<img src="...">` (single- or double-quoted).
-# Group 1: the opening quote, group 2: the URL.
+# Match an `<img>` tag up to the end of its `src` attribute value. We capture
+# the prefix and the value separately so the replacement targets the value
+# only — never any other attribute that happens to share the same string.
+#
+# Group 1: full prefix `<img...src=` (including any preceding attributes).
+# Group 2: opening quote (`"` or `'`) or empty when unquoted.
+# Group 3: quoted URL (when group 2 is set).
+# Group 4: unquoted URL (when group 2 is empty). Browsers render
+#          `<img src=http://x>` so we have to handle it too — otherwise an
+#          unquoted src silently leaks the user's IP through the tracking
+#          pixel we exist to block.
 _IMG_SRC_RE = re.compile(
-    r"""(?i)<img\b[^>]*?\bsrc\s*=\s*(["'])([^"']*)\1""",
+    r"""(?ix)
+    (<img\b[^>]*?\bsrc\s*=\s*)         # prefix incl. any earlier attrs
+    (?: (["']) ([^"'>]*) \2            # quoted form
+      | ([^\s"'>=`]+)                  # unquoted form (HTML5 unquoted-attr rules)
+    )
+    """,
 )
 
 
@@ -35,14 +49,15 @@ def _rewrite_img_src_to_proxy(html: str | None) -> str | None:
         return html
 
     def _repl(m: re.Match[str]) -> str:
-        quote, url = m.group(1), m.group(2)
+        prefix = m.group(1)
+        url = m.group(3) if m.group(2) else m.group(4)
         if not url or not url.lower().startswith(("http://", "https://")):
             return m.group(0)
         payload, sig = sign_url(url)
         proxied = f"/img-proxy?u={payload}&sig={sig}"
-        # Rebuild only the src=... segment we matched, keeping the rest of the
-        # tag (including other attributes) intact.
-        return m.group(0).replace(f"{quote}{url}{quote}", f"{quote}{proxied}{quote}")
+        # Always emit a quoted value, even if the source was unquoted — keeps
+        # the output unambiguous and matches what bleach produces.
+        return f'{prefix}"{proxied}"'
 
     return _IMG_SRC_RE.sub(_repl, html)
 

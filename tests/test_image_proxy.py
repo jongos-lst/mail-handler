@@ -112,3 +112,22 @@ class TestRewriteImgSrc:
     def test_none_passthrough(self):
         assert _rewrite_img_src_to_proxy(None) is None
         assert _rewrite_img_src_to_proxy("") == ""
+
+    def test_does_not_corrupt_other_attrs_with_same_url(self):
+        # If `data-original` carries the same URL string, only `src` should
+        # be rewritten. The tracker check earlier was rewriting both.
+        html = (
+            '<img data-original="http://x.example/p.png" '
+            'src="http://x.example/p.png">'
+        )
+        out = _rewrite_img_src_to_proxy(html)
+        assert out.count("/img-proxy?u=") == 1
+        assert 'data-original="http://x.example/p.png"' in out
+
+    def test_rewrites_unquoted_src(self):
+        # Browsers render bare `src=http://...` so we must too — otherwise
+        # the tracking pixel leaks the user's IP unrewritten.
+        html = '<img src=http://a.example/x.png>'
+        out = _rewrite_img_src_to_proxy(html)
+        assert "/img-proxy?u=" in out
+        assert "http://a.example" not in out
