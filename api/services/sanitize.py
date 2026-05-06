@@ -17,6 +17,7 @@ ALLOWED_TAGS = [
     "h1", "h2", "h3", "h4", "h5", "h6",
     "blockquote", "pre", "code",
     "table", "thead", "tbody", "tr", "td", "th",
+    "center", "font",
     "style",
 ]
 
@@ -27,11 +28,14 @@ ALLOWED_ATTRS = {
     "td": ["colspan", "rowspan", "align", "valign", "bgcolor", "width"],
     "th": ["colspan", "rowspan", "align", "valign", "bgcolor", "width"],
     "table": ["border", "cellpadding", "cellspacing", "width", "align", "bgcolor"],
+    "font": ["color", "face", "size"],
 }
 
 _css_sanitizer = CSSSanitizer(allowed_css_properties=[
     "color", "background-color", "font-size", "font-family", "font-weight",
-    "text-align", "text-decoration", "padding", "margin",
+    "text-align", "text-decoration",
+    "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+    "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
     "border", "border-color", "border-width", "border-style",
     "width", "height", "display", "line-height",
 ])

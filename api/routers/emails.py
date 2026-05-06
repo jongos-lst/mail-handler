@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,8 +13,38 @@ from sqlalchemy.orm import Session
 from api.db.base import get_session
 from api.db.models import ClassifiedEmail, Run, User
 from api.deps import get_current_user
+from api.services.image_proxy import sign_url
 
 router = APIRouter(prefix="/emails", tags=["emails"])
+
+# Captures the value of an `<img src="...">` (single- or double-quoted).
+# Group 1: the opening quote, group 2: the URL.
+_IMG_SRC_RE = re.compile(
+    r"""(?i)<img\b[^>]*?\bsrc\s*=\s*(["'])([^"']*)\1""",
+)
+
+
+def _rewrite_img_src_to_proxy(html: str | None) -> str | None:
+    """Replace remote http(s) <img src=...> with our HMAC-signed proxy URL.
+
+    Leaves `data:` and `cid:` URIs untouched — those are inline payloads, not
+    network fetches, so they pose no SSRF/tracking risk and the iframe can
+    render them directly.
+    """
+    if not html:
+        return html
+
+    def _repl(m: re.Match[str]) -> str:
+        quote, url = m.group(1), m.group(2)
+        if not url or not url.lower().startswith(("http://", "https://")):
+            return m.group(0)
+        payload, sig = sign_url(url)
+        proxied = f"/img-proxy?u={payload}&sig={sig}"
+        # Rebuild only the src=... segment we matched, keeping the rest of the
+        # tag (including other attributes) intact.
+        return m.group(0).replace(f"{quote}{url}{quote}", f"{quote}{proxied}{quote}")
+
+    return _IMG_SRC_RE.sub(_repl, html)
 
 
 class EmailOut(BaseModel):
@@ -163,7 +194,9 @@ def get_email(
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Email not found")
-    return EmailDetail.model_validate(row)
+    detail = EmailDetail.model_validate(row)
+    detail.body_html = _rewrite_img_src_to_proxy(detail.body_html)
+    return detail
 
 
 @router.patch("/{email_id}", status_code=204)
