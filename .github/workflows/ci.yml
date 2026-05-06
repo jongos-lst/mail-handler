@@ -71,6 +71,9 @@ jobs:
     name: security (gitleaks + pip-audit + npm audit)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
