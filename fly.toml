@@ -5,8 +5,15 @@
 app = "mail-handler"
 primary_region = "sin"  # Singapore — closest to Neon ap-southeast-1
 
+# When CI passes `--image ghcr.io/.../mail-handler:<sha>`, Fly skips the build.
+# Local `flyctl deploy` falls back to building from this Dockerfile.
 [build]
   dockerfile = "Dockerfile.api"
+
+[deploy]
+  release_command = "alembic upgrade head"
+  release_command_timeout = "300s"
+  strategy = "rolling"
 
 [env]
   APP_ENV = "prod"

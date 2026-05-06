@@ -28,7 +28,7 @@ class RunBroker:
     def unsubscribe(self, run_id: int, q: asyncio.Queue) -> None:
         if run_id not in self._subs:
             return
-        self._subs[run_id] = [(l, x) for l, x in self._subs[run_id] if x is not q]
+        self._subs[run_id] = [(loop, x) for loop, x in self._subs[run_id] if x is not q]
         if not self._subs[run_id]:
             del self._subs[run_id]
 

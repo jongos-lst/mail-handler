@@ -16,6 +16,7 @@ from api.config import settings
 from api.routers import auth as auth_router
 from api.routers import drafts as drafts_router
 from api.routers import emails as emails_router
+from api.routers import proxy as proxy_router
 from api.routers import runs as runs_router
 from api.routers import settings as settings_router
 from api.routers import sheets as sheets_router
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(drafts_router.router)
     app.include_router(settings_router.router)
     app.include_router(sheets_router.router)
+    app.include_router(proxy_router.router)
 
     @app.get("/healthz", tags=["meta"])
     def healthz() -> dict[str, object]:
