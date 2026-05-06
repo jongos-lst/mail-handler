@@ -6,10 +6,6 @@ on:
     paths:
       - 'api/**'
       - 'src/**'
-      - 'config.py'
-      - 'main.py'
-      - 'requirements.txt'
-      - 'api/requirements.txt'
       - 'Dockerfile.api'
       - 'fly.toml'
       - 'alembic.ini'

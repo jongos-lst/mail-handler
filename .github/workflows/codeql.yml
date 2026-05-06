@@ -10,6 +10,10 @@ on:
 jobs:
   analyze:
     name: analyze (${{ matrix.language }})
+    # CodeQL upload requires Code Scanning, which on private repos needs GitHub
+    # Advanced Security. Skip on private forks until the repo is public or GHAS
+    # is enabled — the workflow will activate automatically once available.
+    if: github.event.repository.visibility == 'public' || github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
