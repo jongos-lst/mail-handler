@@ -76,13 +76,21 @@ def callback(
     resp = RedirectResponse(url=f"{settings.web_url}/dashboard", status_code=302)
     resp.delete_cookie(STATE_COOKIE, path="/auth")
     resp.delete_cookie(VERIFIER_COOKIE, path="/auth")
+    # Frontend (Vercel) and backend (Render) live on different sites, so the
+    # session cookie has to ride cross-site fetches. SameSite=Lax would only
+    # send it on top-level navigations, which means /auth/me from the
+    # dashboard's JS would arrive without the cookie and 401. SameSite=None
+    # is the only option for cross-site credentials, and browsers reject it
+    # without Secure — which is fine because we're https in prod. Local dev
+    # falls back to Lax so the cookie still works against http://localhost.
+    is_prod = settings.env != "dev"
     resp.set_cookie(
         SESSION_COOKIE,
         str(user.id),
         max_age=60 * 60 * 24 * 30,
         httponly=True,
-        secure=settings.env != "dev",
-        samesite="lax",
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
         path="/",
     )
     return resp
@@ -90,7 +98,15 @@ def callback(
 
 @router.post("/logout")
 def logout(response: Response) -> dict[str, bool]:
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    # delete_cookie has to mirror the set_cookie attrs above — Chrome/Safari
+    # reject cross-site cookie deletion when SameSite/Secure don't match.
+    is_prod = settings.env != "dev"
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
+    )
     return {"ok": True}
 
 
