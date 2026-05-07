@@ -6,7 +6,6 @@ import { cn } from "@/lib/cn";
 import { api, type Me } from "@/lib/api";
 
 const NAV = [
-  { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/emails", label: "Emails" },
   { href: "/dashboard/drafts", label: "Drafts" },
   { href: "/dashboard/settings", label: "Settings" },

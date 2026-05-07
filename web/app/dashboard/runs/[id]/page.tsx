@@ -75,8 +75,8 @@ export default function RunPage({
     <div className="mx-auto max-w-4xl space-y-8">
       <header className="flex items-start justify-between">
         <div>
-          <Link href="/dashboard" className="text-sm text-fg-muted hover:text-fg">
-            ← Back to overview
+          <Link href="/dashboard/emails" className="text-sm text-fg-muted hover:text-fg">
+            ← Back to emails
           </Link>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-fg">
             Run #{runId}
@@ -119,7 +119,7 @@ export default function RunPage({
         <ErrorState
           title="Run failed"
           message={run.error}
-          back={{ label: "← Back to overview", href: "/dashboard" }}
+          back={{ label: "← Back to emails", href: "/dashboard/emails" }}
         />
       )}
 
