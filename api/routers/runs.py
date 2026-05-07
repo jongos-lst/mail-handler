@@ -24,6 +24,7 @@ from api.db.base import SessionLocal, get_session
 from api.db.models import Run, User
 from api.deps import get_current_user
 from api.services import pipeline as pipeline_svc
+from api.services import scheduler as scheduler_svc
 from api.services.oauth import load_user_credentials
 from api.services.run_broker import broker
 
@@ -120,6 +121,7 @@ def create_run(
 
 @router.get("", response_model=list[RunOut])
 def list_runs(
+    background: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
     limit: int = 20,
@@ -130,6 +132,11 @@ def list_runs(
         .order_by(Run.id.desc())
         .limit(limit)
     ).all()
+    # Lazy refresh: dashboard landing page lands here, so when the user
+    # is eligible and their freshest run is older than the debounce we
+    # kick off a poll without making them click "Run unread now".
+    if scheduler_svc.should_lazy_refresh(db, user.id):
+        background.add_task(scheduler_svc.poll_for_user, user.id)
     return list(rows)
 
 

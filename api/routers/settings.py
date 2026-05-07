@@ -19,7 +19,6 @@ from api.db.base import get_session
 from api.db.models import User, UserSettings
 from api.deps import get_current_user
 from api.services.crypto import encrypt
-from api.services import scheduler as scheduler_svc
 
 logger = logging.getLogger(__name__)
 
@@ -107,8 +106,6 @@ def update_settings(
 
     db.commit()
     db.refresh(s)
-
-    scheduler_svc.refresh_user(user.id, s)
 
     logger.info("Settings updated for user_id=%s", user.id)
     return _to_out(s)

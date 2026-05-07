@@ -1,18 +1,25 @@
-"""APScheduler wrapper that auto-enrolls every eligible user into a
-1-minute polling job. Eligibility = has API key AND has sheet_id.
+"""Stateless poller that runs the Gmail → Sheet pipeline for one or more users.
 
-The FastAPI lifespan calls `start()` on boot — which enumerates all eligible
-users and registers one interval job per user. `/settings` PUT calls
-`refresh_user()` so granting or revoking eligibility takes effect immediately.
+This module replaced an in-process APScheduler that polled every minute. We
+moved to a pull model so the API can run on hosts that scale to zero:
+- An external cron (GitHub Actions) hits `POST /internal/poll` on a fixed
+  cadence as the safety net.
+- Dashboard / emails GETs schedule a background `poll_for_user` if the user's
+  most recent run is older than `_LAZY_REFRESH_AGE_S`, so opening the app
+  always sees fresh classifications without waiting on cron jitter.
+
+`poll_for_user` and `poll_all_eligible` each open and close their own
+`SessionLocal()` so they're safe to call from BackgroundTasks or external
+cron handlers.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
-from apscheduler.schedulers.background import BackgroundScheduler
-from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from api.db.base import SessionLocal
 from api.db.models import Run, UserSettings
@@ -21,35 +28,50 @@ from api.services.oauth import load_user_credentials
 
 logger = logging.getLogger(__name__)
 
-scheduler = BackgroundScheduler(timezone="UTC")
-
-_JOB_PREFIX = "user-"
-_INTERVAL_MINUTES = 1
-
-
-def _job_id(user_id: int) -> str:
-    return f"{_JOB_PREFIX}{user_id}"
+# Don't kick off a lazy-refresh poll if the user already has a run from the
+# last N seconds. Keeps page navigation from spamming the pipeline.
+_LAZY_REFRESH_AGE_S = 5 * 60
 
 
-def _is_eligible(s: UserSettings) -> bool:
-    return bool(s.llm_api_key_enc) and bool(s.sheet_id)
+def is_eligible(s: UserSettings | None) -> bool:
+    return s is not None and bool(s.llm_api_key_enc) and bool(s.sheet_id)
 
 
-def _run_for_user(user_id: int) -> None:
-    """APScheduler callback — one DB session + fresh creds per tick."""
+def should_lazy_refresh(db: Session, user_id: int) -> bool:
+    """True iff the user is eligible AND has no run newer than the debounce."""
+    s = db.get(UserSettings, user_id)
+    if not is_eligible(s):
+        return False
+    last = db.scalar(
+        select(Run.created_at)
+        .where(Run.user_id == user_id)
+        .order_by(Run.id.desc())
+        .limit(1)
+    )
+    if last is None:
+        return True
+    age = (datetime.now(timezone.utc) - last.replace(tzinfo=last.tzinfo or timezone.utc)).total_seconds()
+    return age > _LAZY_REFRESH_AGE_S
+
+
+def poll_for_user(user_id: int) -> int | None:
+    """Run one pipeline tick for one user. Opens its own DB session.
+
+    Returns the created Run.id, or None if the user wasn't eligible.
+    """
     db = SessionLocal()
     try:
         s = db.get(UserSettings, user_id)
-        if s is None or not _is_eligible(s):
-            logger.info("Scheduler skip user_id=%s reason=ineligible", user_id)
-            return
+        if not is_eligible(s):
+            logger.info("Poll skip user_id=%s reason=ineligible", user_id)
+            return None
 
         run = Run(user_id=user_id, status="pending", mode="scheduled")
         db.add(run)
         db.commit()
         db.refresh(run)
 
-        logger.info("Scheduler firing user_id=%s run_id=%s", user_id, run.id)
+        logger.info("Poll firing user_id=%s run_id=%s", user_id, run.id)
         try:
             creds = load_user_credentials(db, user_id)
             pipeline_svc.run_pipeline(
@@ -57,73 +79,32 @@ def _run_for_user(user_id: int) -> None:
                 mode="unread", run_id=run.id,
             )
         except Exception:
-            logger.exception(
-                "Scheduler run failed user_id=%s run_id=%s", user_id, run.id,
-            )
+            # Pipeline marks the Run row as errored; we just log and move on
+            # so a single user's failure doesn't bubble up to /internal/poll.
+            logger.exception("Poll failed user_id=%s run_id=%s", user_id, run.id)
+        return run.id
     finally:
         db.close()
 
 
-def _upsert(user_id: int) -> None:
-    scheduler.add_job(
-        _run_for_user,
-        trigger=IntervalTrigger(minutes=_INTERVAL_MINUTES),
-        id=_job_id(user_id),
-        args=[user_id],
-        replace_existing=True,
-        misfire_grace_time=600,
-        max_instances=1,
-        coalesce=True,
-    )
-    logger.info("Scheduler upsert user_id=%s", user_id)
-
-
-def _remove(user_id: int) -> None:
-    logger.info("Scheduler remove user_id=%s", user_id)
-    try:
-        scheduler.remove_job(_job_id(user_id))
-    except Exception:  # noqa: BLE001
-        pass
-
-
-def start() -> None:
-    if scheduler.running:
-        return
-    scheduler.start()
-    refresh_all()
-    logger.info("Scheduler started with %d jobs", len(scheduler.get_jobs()))
-
-
-def stop() -> None:
-    if scheduler.running:
-        scheduler.shutdown(wait=False)
-
-
-def refresh_all() -> None:
+def poll_all_eligible() -> dict[str, int]:
+    """Iterate every eligible user once. Used by the cron safety net."""
     db = SessionLocal()
     try:
-        rows = db.scalars(select(UserSettings)).all()
-        active_ids: set[int] = set()
-        for s in rows:
-            if _is_eligible(s):
-                _upsert(s.user_id)
-                active_ids.add(s.user_id)
-
-        for job in list(scheduler.get_jobs()):
-            if job.id.startswith(_JOB_PREFIX):
-                uid = int(job.id[len(_JOB_PREFIX):])
-                if uid not in active_ids:
-                    scheduler.remove_job(job.id)
-
-        logger.info("Scheduler reconciled: %d active jobs", len(active_ids))
+        eligible_ids = list(
+            db.scalars(
+                select(UserSettings.user_id).where(
+                    UserSettings.llm_api_key_enc.is_not(None),
+                    UserSettings.sheet_id.is_not(None),
+                )
+            ).all()
+        )
     finally:
         db.close()
 
-
-def refresh_user(user_id: int, settings: UserSettings | None) -> None:
-    if not scheduler.running:
-        return
-    if settings is None or not _is_eligible(settings):
-        _remove(user_id)
-        return
-    _upsert(user_id)
+    ran = 0
+    for uid in eligible_ids:
+        if poll_for_user(uid) is not None:
+            ran += 1
+    logger.info("Poll cycle complete: %d/%d users ran", ran, len(eligible_ids))
+    return {"eligible": len(eligible_ids), "ran": ran}

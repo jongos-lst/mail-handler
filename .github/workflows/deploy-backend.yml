@@ -20,9 +20,14 @@ permissions:
   packages: write
 
 jobs:
-  build-and-deploy:
+  # Build the image regardless — it's a fast smoke that the Dockerfile + deps
+  # still produce something that runs. Pushed to GHCR so any host (Fly /
+  # Render / Koyeb / DO / etc.) can pull the same artifact.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      image: ${{ steps.image.outputs.name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,10 +55,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Fly deploy stays opt-in: skipped automatically when FLY_API_TOKEN is not
+  # configured, so the workflow can stay green while a host is being picked.
+  # Add the `FLY_API_TOKEN` secret + create the Fly app to enable.
+  fly:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: ${{ vars.DEPLOY_HOST == 'fly' }}
+    steps:
+      - uses: actions/checkout@v4
+
       - uses: superfly/flyctl-actions/setup-flyctl@v1
 
       - name: Deploy to Fly
-        run: flyctl deploy --image ${{ steps.image.outputs.name }}:${{ github.sha }} --remote-only
+        run: flyctl deploy --image ${{ needs.build.outputs.image }}:${{ github.sha }} --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
