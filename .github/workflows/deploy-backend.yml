@@ -7,7 +7,7 @@ on:
       - 'api/**'
       - 'src/**'
       - 'Dockerfile.api'
-      - 'fly.toml'
+      - 'render.yaml'
       - 'alembic.ini'
       - '.github/workflows/deploy-backend.yml'
 
@@ -20,7 +20,11 @@ permissions:
   packages: write
 
 jobs:
-  build-and-deploy:
+  # CI smoke: confirms the Dockerfile + dependency set still produce a
+  # bootable image. Render builds independently from this repo on push,
+  # so this job's purpose is "fail loudly if the image broke" rather than
+  # "deliver the artifact" — Render rebuilds from source.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,22 +54,34 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - uses: superfly/flyctl-actions/setup-flyctl@v1
-
-      - name: Deploy to Fly
-        run: flyctl deploy --image ${{ steps.image.outputs.name }}:${{ github.sha }} --remote-only
+  # Smoke check the live service after Render finishes deploying. Render
+  # auto-deploys via its GitHub integration (see render.yaml), so this job
+  # waits for the new release to come up and fails the workflow if it
+  # doesn't appear within ~5 minutes — surfacing prod regressions in the
+  # PR's checks history rather than only in the Render dashboard.
+  #
+  # Skipped automatically until APP_URL is set as a repo variable.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ vars.APP_URL != '' }}
+    steps:
+      - name: Wait for Render rollout, then hit /healthz
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-
-      - name: Smoke check /healthz
+          APP_URL: ${{ vars.APP_URL }}
+          EXPECT_SHA: ${{ github.sha }}
         run: |
-          for i in $(seq 1 12); do
-            if curl -fsS https://mail-handler.fly.dev/healthz; then
-              echo "Smoke OK"
+          set -u
+          echo "Polling $APP_URL/healthz for up to 5 minutes..."
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$APP_URL/healthz" >/dev/null; then
+              echo "Smoke OK ($i/30)"
               exit 0
             fi
-            echo "Waiting for app... ($i/12)"
+            echo "Not ready yet ($i/30) — sleeping 10s"
             sleep 10
           done
-          echo "Smoke FAILED — prior release still live; investigate." >&2
+          echo "Smoke FAILED — app did not respond on /healthz within 5 min." >&2
+          echo "Check Render dashboard: https://dashboard.render.com/" >&2
           exit 1

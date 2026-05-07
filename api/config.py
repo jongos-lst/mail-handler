@@ -47,6 +47,12 @@ class Settings:
     # --- Crypto
     app_encryption_key: str | None = os.getenv("APP_ENCRYPTION_KEY")
 
+    # --- Cron / internal endpoints
+    # Shared secret guarding `/internal/poll`. The GH Actions cron sends this
+    # in the `x-cron-secret` header; the route rejects mismatches with 403.
+    # Generate with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`.
+    cron_shared_secret: str | None = os.getenv("CRON_SHARED_SECRET")
+
     # --- Google OAuth
     google_client_id: str | None = os.getenv("GOOGLE_CLIENT_ID")
     google_client_secret: str | None = os.getenv("GOOGLE_CLIENT_SECRET")

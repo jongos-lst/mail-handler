@@ -1,0 +1,33 @@
+name: Cron poll
+
+# Safety-net cron that pings /internal/poll on the deployed backend so the
+# pipeline runs even when no user has the dashboard open. Runs every 15 min;
+# GH-hosted cron has 5–15 min jitter under load, so the effective floor is
+# closer to "a few times an hour". For tighter cadence, wire Cloud Scheduler
+# or Render Cron Jobs against the same endpoint instead.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Hit /internal/poll
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SHARED_SECRET: ${{ secrets.CRON_SHARED_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SHARED_SECRET" ]; then
+            echo "APP_URL var or CRON_SHARED_SECRET secret not set — skipping."
+            exit 0
+          fi
+          curl -fsS -X POST "$APP_URL/internal/poll" \
+            -H "x-cron-secret: $CRON_SHARED_SECRET" \
+            -H "content-type: application/json" \
+            --max-time 30

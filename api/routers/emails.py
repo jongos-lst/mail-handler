@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from api.db.base import get_session
 from api.db.models import ClassifiedEmail, Run, User
 from api.deps import get_current_user
+from api.services import scheduler as scheduler_svc
 from api.services.image_proxy import sign_url
 
 router = APIRouter(prefix="/emails", tags=["emails"])
@@ -98,6 +99,7 @@ class MarkAllReadOut(BaseModel):
 
 @router.get("", response_model=EmailsPage)
 def list_emails(
+    background: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
     category: str | None = Query(None, description="Filter by exact category"),
@@ -143,6 +145,12 @@ def list_emails(
     rows = db.scalars(
         base.order_by(ClassifiedEmail.id.desc()).limit(limit).offset(offset)
     ).all()
+
+    # Lazy refresh: kick off a poll in the background if the user is eligible
+    # and their last run is older than the debounce window. Returns the
+    # already-classified rows immediately; new ones appear on the next refresh.
+    if scheduler_svc.should_lazy_refresh(db, user.id):
+        background.add_task(scheduler_svc.poll_for_user, user.id)
 
     return EmailsPage(
         items=[EmailOut.model_validate(r) for r in rows],
