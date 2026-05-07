@@ -1,13 +1,33 @@
 /**
  * Typed client for the FastAPI backend.
  *
- * Uses fetch with `credentials: "include"` so the `mh_user_id` cookie set by
- * /auth/callback is sent on every request. Base URL comes from
- * NEXT_PUBLIC_API_URL (set in .env.local).
+ * Auth: bearer JWT in `Authorization` header, stored in localStorage. The
+ * token is minted by /auth/callback and captured by /auth/complete. We
+ * moved off cookie-based auth because Brave/Safari block cross-site
+ * cookies by default — Vercel ↔ Render is cross-site.
  */
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+const TOKEN_KEY = "mh_token";
+
+export const auth = {
+  get(): string | null {
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem(TOKEN_KEY);
+  },
+  set(token: string): void {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(TOKEN_KEY, token);
+    }
+  },
+  clear(): void {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(TOKEN_KEY);
+    }
+  },
+};
 
 export class ApiError extends Error {
   constructor(
@@ -28,14 +48,14 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(init.headers ?? {}),
-    },
-  });
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...((init.headers ?? {}) as Record<string, string>),
+  };
+  const token = auth.get();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (!res.ok) {
     let body: unknown = null;
     try {
@@ -43,6 +63,7 @@ async function request<T>(
     } catch {
       /* ignore */
     }
+    if (res.status === 401) auth.clear();
     throw new ApiError(`${res.status} ${res.statusText}`, res.status, body);
   }
   if (res.status === 204) return undefined as T;
@@ -146,7 +167,17 @@ export type DraftCreate = {
 export const api = {
   loginUrl: () => `${API_URL}/auth/login`,
   me: () => request<Me>("/auth/me"),
-  logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+  logout: async (): Promise<{ ok: boolean }> => {
+    // Clear locally first so a network failure on the server still logs
+    // the user out from this device. The server endpoint is currently a
+    // no-op (stateless tokens) but kept for symmetry / future revocation.
+    auth.clear();
+    try {
+      return await request<{ ok: boolean }>("/auth/logout", { method: "POST" });
+    } catch {
+      return { ok: true };
+    }
+  },
 
   getSettings: () => request<Settings>("/settings"),
   updateSettings: (body: SettingsUpdate) =>
