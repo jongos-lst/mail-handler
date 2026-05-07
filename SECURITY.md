@@ -16,13 +16,13 @@ You should receive an acknowledgement within 72 hours. Once a fix is in place, t
 
 In scope:
 
-- The API service running at `https://mail-handler.fly.dev`
+- The deployed API service (Render-hosted; URL shared on request)
 - The web client at the project's Vercel URL
 - The source code in this repository
 
 Out of scope:
 
-- Vulnerabilities in third-party services (Google OAuth, Fly.io, Vercel, Neon Postgres) — please report those upstream.
+- Vulnerabilities in third-party services (Google OAuth, Render, Vercel, Neon Postgres) — please report those upstream.
 - Denial-of-service via traffic flooding.
 - Self-XSS or social engineering against the maintainer.
 

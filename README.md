@@ -53,7 +53,7 @@ Set `LLM_PROVIDER` in `.env` to switch providers.
 
 ```
 mail_handler/
-├── api/                  # FastAPI backend (deployed to Fly.io)
+├── api/                  # FastAPI backend (deployed to Render)
 │   ├── main.py           # ASGI entrypoint
 │   ├── routers/          # auth, emails, runs, drafts, settings, sheets, proxy
 │   ├── services/         # OAuth, pipeline, scheduler, image proxy, sanitize
@@ -66,8 +66,8 @@ mail_handler/
 │   └── model.py          # Pydantic schemas for each category
 ├── web/                  # Next.js frontend (deployed to Vercel)
 ├── tests/                # pytest suite
-├── Dockerfile.api        # Multi-stage image used by Fly
-└── fly.toml              # Fly.io app config + release_command for migrations
+├── Dockerfile.api        # Multi-stage image used by Render
+└── render.yaml           # Render Blueprint + preDeployCommand for migrations
 ```
 
 ## Local Development
@@ -109,6 +109,6 @@ cd web && npm run lint && npm run typecheck      # frontend
 
 ## Deployment
 
-The backend deploys automatically to Fly.io on every push to `main` via `.github/workflows/deploy-backend.yml`. The frontend deploys via Vercel's GitHub integration.
+The backend deploys automatically to Render on every push to `main` (configured by `render.yaml`); a smoke-check job in `.github/workflows/deploy-backend.yml` verifies the rollout. The frontend deploys via Vercel's GitHub integration.
 
 See [`.github/DEPLOYMENT.md`](.github/DEPLOYMENT.md) for the full runbook — secrets, branch protection, and rollback procedure.

@@ -65,7 +65,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
         env:
-          NEXT_PUBLIC_API_URL: https://mail-handler.fly.dev
+          # Build-time placeholder. Production runtime value is set in
+          # Vercel's project settings (NEXT_PUBLIC_API_URL → Render URL).
+          NEXT_PUBLIC_API_URL: https://api.example.com
 
   security:
     name: security (gitleaks + pip-audit + npm audit)
