@@ -16,6 +16,8 @@ from typing import Any, Callable, Optional
 from google.oauth2.credentials import Credentials
 from sqlalchemy.orm import Session
 
+from sqlalchemy import select
+
 from api.db.models import ClassifiedEmail, Run, UserSettings
 from api.services.crypto import decrypt
 from api.services.sanitize import sanitize_html
@@ -121,14 +123,49 @@ def run_pipeline(
         else:
             emails = gmail.fetch_all_unread_emails()
 
-        run.total = len(emails)
+        # Dedup against past runs for THIS user. The pipeline relies on
+        # `gmail.mark_as_read` to keep already-classified emails out of the
+        # next `is:unread` fetch — but that call is best-effort (Gmail can
+        # throttle, scope can lapse, the user can manually re-mark unread).
+        # Without this guard, a single mark-as-read failure causes the same
+        # email to be re-classified on every subsequent run, billing the LLM
+        # and writing duplicate sheet rows. Skip + retry the mark instead.
+        already_classified: set[str] = set(
+            db.scalars(
+                select(ClassifiedEmail.gmail_id)
+                .join(Run, Run.id == ClassifiedEmail.run_id)
+                .where(
+                    Run.user_id == user_id,
+                    ClassifiedEmail.gmail_id.in_([e["id"] for e in emails]),
+                )
+            ).all()
+        ) if emails else set()
+
+        new_emails = [e for e in emails if e["id"] not in already_classified]
+        skipped_ids = [e["id"] for e in emails if e["id"] in already_classified]
+
+        if skipped_ids:
+            logger.info(
+                "Pipeline skipping %d already-classified email(s) for user_id=%s; "
+                "retrying mark-as-read so they leave the unread queue.",
+                len(skipped_ids), user_id,
+            )
+            for gmail_id in skipped_ids:
+                gmail.mark_as_read(gmail_id)
+
+        run.total = len(new_emails)
         db.commit()
-        progress_cb({"type": "started", "run_id": run.id, "total": len(emails)})
+        progress_cb({
+            "type": "started",
+            "run_id": run.id,
+            "total": len(new_emails),
+            "skipped": len(skipped_ids),
+        })
 
         written = 0
         throttle = settings_row.pipeline_throttle_s
 
-        for email in emails:
+        for email in new_emails:
             gmail_id = email["id"]
             subject = email["subject"]
             sender = email.get("sender", "")
