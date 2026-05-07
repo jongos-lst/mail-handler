@@ -28,9 +28,15 @@ class TestRoundTrip:
 class TestSignatureGuard:
     def test_tampered_signature_rejected(self):
         token = issue_token(7)
-        # Flip the last char of the signature.
         h, p, s = token.split(".")
-        bad = f"{h}.{p}.{'A' if s[-1] != 'A' else 'B'}{s[1:]}"
+        # Mutate the LAST char of the signature. Pick a replacement that
+        # differs from both the original char AND any common base64 letter
+        # so we never accidentally hit a no-op when the original last char
+        # already happens to be the replacement we chose.
+        last = s[-1]
+        replacement = "A" if last != "A" else "B"
+        bad = f"{h}.{p}.{s[:-1]}{replacement}"
+        assert bad != token, "test bug: mutation produced an identical token"
         assert verify_token(bad) is None
 
     def test_tampered_payload_rejected(self):
