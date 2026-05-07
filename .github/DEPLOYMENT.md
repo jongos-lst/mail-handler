@@ -7,7 +7,7 @@ This document is the single source of truth for deploying Mail Handler, rotating
 | Surface | Provider | Trigger | Source of truth |
 |---|---|---|---|
 | Backend API (FastAPI) | Render Web Service `mail-handler` | Render's GitHub integration on push to `main` (configured by `render.yaml`) | This repo |
-| Database migrations (Alembic) | Render `preDeployCommand` | Runs in a one-shot container before each release shifts traffic | `api/alembic/versions/` |
+| Database migrations (Alembic) | Container CMD (`alembic upgrade head && exec uvicorn …`) | Runs at the start of every container boot — Render Free doesn't allow `preDeployCommand`, so we chain it in the entrypoint instead. A failed migration exits non-zero; Render keeps the prior release live. | `api/alembic/versions/` |
 | Cron safety-net poll | GitHub Actions (`cron-poll.yml`) | Every 15 min — POSTs `/internal/poll` with a shared secret | `.github/workflows/cron-poll.yml` |
 | Frontend (Next.js) | Vercel | Vercel's GitHub integration on push to `main` (prod) and PR (preview) | `web/` directory |
 | Container image (audit trail) | GHCR `ghcr.io/jongos-lst/mail-handler:<sha>` | `deploy-backend.yml` build job on push to `main` | `Dockerfile.api` |
@@ -79,7 +79,7 @@ That is the only frontend env var. If it changes, Vercel must be redeployed.
 2. Get an approving review (CODEOWNERS auto-requests it).
 3. Merge to `main` (linear history is enforced; rebase or squash).
 4. Two things fire in parallel:
-   1. **Render** auto-deploys: pulls the new commit, builds the Docker image, runs `alembic upgrade head` via `preDeployCommand`, and shifts traffic when `/healthz` returns 200. Visible in Render dashboard.
+   1. **Render** auto-deploys: pulls the new commit, builds the Docker image, starts the container (which runs `alembic upgrade head` then `uvicorn`), and shifts traffic when `/healthz` returns 200. Visible in Render dashboard.
    2. **`deploy-backend.yml`** runs:
       - `build`: rebuilds + pushes the image to GHCR (audit trail).
       - `smoke`: polls `/healthz` on `${vars.APP_URL}` for up to 5 minutes, fails the workflow if the new release doesn't come up.
@@ -96,7 +96,7 @@ Render's UI is the fastest path:
 2. Find a previous successful deploy.
 3. Click **Rollback to this deploy**.
 
-Render redeploys the prior commit; `preDeployCommand` (Alembic) runs again. Note: **rolling back the app does NOT roll back DB migrations.** If the failed release introduced a schema-incompatible migration, write a forward-only "fixing" migration instead.
+Render redeploys the prior commit; the container's startup script runs `alembic upgrade head` again (a no-op if the schema is already current). Note: **rolling back the app does NOT roll back DB migrations.** If the failed release introduced a schema-incompatible migration, write a forward-only "fixing" migration instead.
 
 For an audit trail of which images were live, the GHCR tag history matches each commit SHA — but Render won't pull them; rollback is via Render's UI by commit, not by image.
 
@@ -122,7 +122,7 @@ Procedure (out of scope for this runbook; treat as a tracked migration):
 
 1. Add a second env var (e.g. `APP_ENCRYPTION_KEY_NEW`) in Render.
 2. Write a one-off migration that decrypts each row with the old key and re-encrypts with the new key.
-3. Deploy — the migration runs in `preDeployCommand`.
+3. Deploy — the migration runs at container startup before uvicorn binds.
 4. Swap env vars: rename `APP_ENCRYPTION_KEY_NEW` to `APP_ENCRYPTION_KEY`, remove the old value.
 5. Redeploy.
 

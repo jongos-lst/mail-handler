@@ -67,7 +67,7 @@ mail_handler/
 ├── web/                  # Next.js frontend (deployed to Vercel)
 ├── tests/                # pytest suite
 ├── Dockerfile.api        # Multi-stage image used by Render
-└── render.yaml           # Render Blueprint + preDeployCommand for migrations
+└── render.yaml           # Render Blueprint (migrations run via Dockerfile CMD on Render Free)
 ```
 
 ## Local Development
