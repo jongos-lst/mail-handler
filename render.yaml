@@ -6,8 +6,9 @@
 # - `autoDeploy: true` means every push to main rebuilds + redeploys.
 # - Env values marked `sync: false` are set per-environment in the Render
 #   dashboard, NEVER committed here.
-# - `preDeployCommand` runs once per deploy in a one-shot container before
-#   traffic shifts — the equivalent of Fly's `release_command`.
+# - Migrations: Render's `preDeployCommand` is paid-only, so the Dockerfile
+#   CMD chains `alembic upgrade head && exec uvicorn …`. A failed migration
+#   exits non-zero and Render keeps the prior release live.
 #
 # Free tier note: the service spins down after 15 min idle. The cron-poll
 # workflow at .github/workflows/cron-poll.yml hits /internal/poll every
@@ -23,7 +24,6 @@ services:
     branch: main
     autoDeploy: true
     healthCheckPath: /healthz
-    preDeployCommand: alembic upgrade head
     envVars:
       - key: APP_ENV
         value: prod
