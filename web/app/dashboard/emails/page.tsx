@@ -300,8 +300,7 @@ export default function EmailsPage() {
       {!loading && !error && items && items.length === 0 && (
         <EmptyState
           title="No emails yet"
-          hint="Trigger a run from the overview to populate this list."
-          action={{ label: "Go to overview", href: "/dashboard" }}
+          hint="Click ↻ Refresh above to classify your unread inbox."
         />
       )}
 
