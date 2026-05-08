@@ -27,6 +27,16 @@ jobs:
             echo "APP_URL var or CRON_SHARED_SECRET secret not set — skipping."
             exit 0
           fi
+          # Render free-tier dynos sleep after 15 min idle; cold start
+          # (image + alembic upgrade head + uvicorn) can take 60–90s, far
+          # longer than any single curl --max-time. Wake the dyno with
+          # retries against /healthz first, then trigger the actual poll
+          # on a warm server.
+          echo "Warming dyno via /healthz..."
+          curl -fsS --retry 9 --retry-all-errors --retry-delay 10 \
+            --max-time 30 "$APP_URL/healthz"
+          echo
+          echo "Triggering /internal/poll..."
           curl -fsS -X POST "$APP_URL/internal/poll" \
             -H "x-cron-secret: $CRON_SHARED_SECRET" \
             -H "content-type: application/json" \
