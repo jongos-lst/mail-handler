@@ -88,7 +88,7 @@ class TestDedup:
         user_id = _setup_user(session, classified_gmail_ids=["dup-1"])
 
         gmail = MagicMock()
-        gmail.fetch_all_unread_emails.return_value = [
+        gmail.fetch_emails_since.return_value = [
             {"id": "dup-1", "subject": "Already classified", "body": "x"},
             {"id": "new-2", "subject": "Fresh", "body": "y"},
         ]
@@ -146,7 +146,7 @@ class TestDedup:
         user_id = _setup_user(session)
 
         gmail = MagicMock()
-        gmail.fetch_all_unread_emails.return_value = [
+        gmail.fetch_emails_since.return_value = [
             {"id": "a", "subject": "one", "body": "."},
             {"id": "b", "subject": "two", "body": "."},
         ]
