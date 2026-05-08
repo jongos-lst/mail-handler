@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from google.oauth2.credentials import Credentials
 from sqlalchemy.orm import Session
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from api.db.models import ClassifiedEmail, Run, UserSettings
 from api.services.crypto import decrypt
@@ -48,6 +48,44 @@ def _to_row(model: Any, date_col: str) -> list[str]:
 
 def _noop(_event: dict[str, Any]) -> None:  # default progress_cb
     return None
+
+
+_COLD_START_DAYS = 30
+_INCREMENTAL_OVERLAP_DAYS = 1
+
+
+def _as_utc(dt: datetime) -> datetime:
+    """Postgres returns aware datetimes; SQLite (tests) returns naïve."""
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _compute_since_dt(db: Session, user_id: int) -> datetime:
+    """Return the UTC `after:` watermark for an incremental fetch.
+
+    Branching:
+      - No ClassifiedEmail row older than 30 days (zero rows OR all rows
+        within the last 30d) → cold-start window: now - 30d.
+      - Otherwise → max(classified_at) - 1d. The 1-day overlap guarantees
+        we don't drop emails that arrived between the previous poll's
+        start and finish; pipeline dedup handles duplicates.
+    """
+    now = datetime.now(timezone.utc)
+    cold_start_floor = now - timedelta(days=_COLD_START_DAYS)
+
+    oldest = db.scalar(
+        select(func.min(ClassifiedEmail.classified_at))
+        .join(Run, Run.id == ClassifiedEmail.run_id)
+        .where(Run.user_id == user_id)
+    )
+    if oldest is None or _as_utc(oldest) > cold_start_floor:
+        return cold_start_floor
+
+    latest = db.scalar(
+        select(func.max(ClassifiedEmail.classified_at))
+        .join(Run, Run.id == ClassifiedEmail.run_id)
+        .where(Run.user_id == user_id)
+    )
+    return _as_utc(latest) - timedelta(days=_INCREMENTAL_OVERLAP_DAYS)
 
 
 def run_pipeline(
@@ -121,7 +159,11 @@ def run_pipeline(
                 raise ValueError("date-range mode requires date_from")
             emails = gmail.fetch_emails_in_date_range(from_date=date_from, to_date=date_to)
         else:
-            emails = gmail.fetch_all_unread_emails()
+            since = _compute_since_dt(db, user_id)
+            logger.info(
+                "Incremental fetch user_id=%s since=%s", user_id, since.isoformat()
+            )
+            emails = gmail.fetch_emails_since(since)
 
         # Dedup against past runs for THIS user. The pipeline relies on
         # `gmail.mark_as_read` to keep already-classified emails out of the

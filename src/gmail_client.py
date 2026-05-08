@@ -1,6 +1,6 @@
 import base64
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from googleapiclient.discovery import build
 from google.oauth2.credentials import Credentials
 
@@ -35,6 +35,23 @@ class GmailClient:
 
         query = f"after:{after} before:{before}"
         logger.info(f"Date-range mode: fetching emails with query: {query}")
+        return self.fetch_emails(query)
+
+    def fetch_emails_since(self, since: datetime) -> list[dict]:
+        """Fetches all emails (read and unread) received on/after `since`.
+
+        `since` is treated as UTC; naïve datetimes are assumed UTC. Gmail's
+        `after:` operator is inclusive at date granularity (YYYY/MM/DD), so
+        we round down to the date — a small over-fetch that the pipeline's
+        per-user dedup handles cleanly.
+        """
+        if since.tzinfo is None:
+            since = since.replace(tzinfo=timezone.utc)
+        else:
+            since = since.astimezone(timezone.utc)
+        after = since.strftime("%Y/%m/%d")
+        query = f"after:{after}"
+        logger.info(f"Incremental mode: fetching emails with query: {query}")
         return self.fetch_emails(query)
 
     def fetch_emails(self, query: str) -> list[dict]:
