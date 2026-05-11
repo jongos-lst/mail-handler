@@ -3,9 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
-import { api, type EmailDetail } from "@/lib/api";
+import { api, API_URL, type EmailDetail } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ErrorState, LoadingBlock } from "@/components/dashboard/states";
+
+// The API rewrites remote <img src> to a relative `/img-proxy?...` URL. The
+// rendered iframe lives on the web origin, so relative URLs would resolve
+// there and 404. Point them at the API origin instead.
+function absolutizeProxyUrls(html: string): string {
+  return html.replace(/(["'])\/img-proxy\?/g, `$1${API_URL}/img-proxy?`);
+}
 
 const CATEGORY_TINT: Record<string, string> = {
   "Job Alerts": "tint-job-alerts",
@@ -140,7 +147,7 @@ export default function EmailDetailPage({
           {email.body_html && !showSource ? (
             <iframe
               title="Email body"
-              srcDoc={email.body_html}
+              srcDoc={absolutizeProxyUrls(email.body_html)}
               sandbox=""
               referrerPolicy="no-referrer"
               className="block h-[70vh] w-full rounded-lg border border-border bg-white"
