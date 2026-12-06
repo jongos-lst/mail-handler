@@ -28,7 +28,7 @@ google-genai>=1.0
 langchain-openai>=1.0
 langchain-ollama>=1.0
 langchain-groq>=1.0
-openai>=2.0
+openai>=2.35.1
 pydantic>=2.10
 
 # HTML sanitizer
